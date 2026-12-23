@@ -4,26 +4,24 @@ import QueryProvider from "@/providers/QueryProvider";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 
 export const metadata: Metadata = {
-  title: "AI Book Reader",
-  description: "Read, extract, listen, note, and study — one page at a time.",
+  title: "Voice Book Reader",
+  description: "Listen to your books, follow along on the original page, and study as you go.",
 };
 
 // Runs before React hydrates so the correct theme class is present on
 // first paint — without this, the page would flash light before
-// switching to a stored dark preference.
+// switching. Dark is the default.
 const THEME_INIT_SCRIPT = `
 (function () {
   try {
-    var stored = localStorage.getItem('theme');
-    var isDark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (isDark) document.documentElement.classList.add('dark');
-  } catch (e) {}
+    if (localStorage.getItem('theme') !== 'light') document.documentElement.classList.add('dark');
+  } catch (e) { document.documentElement.classList.add('dark'); }
 })();
 `;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

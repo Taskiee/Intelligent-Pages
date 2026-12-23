@@ -1,16 +1,14 @@
 "use client";
 
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/providers/ThemeProvider";
 
 export default function ThemeToggle() {
   const { theme, toggle } = useTheme();
+  const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <button
-      onClick={toggle}
-      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      className="focus-ring rounded-md border border-line px-2.5 py-1.5 text-sm text-ink/60 hover:bg-paper dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-    >
-      {theme === "dark" ? "☀ Light" : "☾ Dark"}
+    <button onClick={toggle} title={label} aria-label={label} className="btn btn-quiet btn-icon">
+      {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
 }

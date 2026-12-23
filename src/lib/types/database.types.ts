@@ -1,4 +1,6 @@
-// Hand-maintained to mirror supabase/migrations/0001_init.sql.
+import type { BookFormat, DocElement, ExtractionMethod } from "@/lib/document/model";
+
+// Hand-maintained to mirror supabase/migrations.
 // Regenerate with `supabase gen types typescript` once the project is linked,
 // but keep the four generic slots below — omitting any of them collapses
 // query results to `never` at compile time with @supabase/supabase-js 2.45+.
@@ -12,6 +14,7 @@ export type Database = {
           user_id: string;
           title: string;
           storage_path: string;
+          format: BookFormat;
           page_count: number;
           last_page: number;
           thumbnail_url: string | null;
@@ -23,6 +26,7 @@ export type Database = {
           user_id: string;
           title: string;
           storage_path: string;
+          format?: BookFormat;
           page_count: number;
           last_page?: number;
           thumbnail_url?: string | null;
@@ -40,6 +44,8 @@ export type Database = {
           content: string;
           source: "native" | "ocr" | "gemini";
           char_count: number;
+          method: ExtractionMethod;
+          elements: DocElement[] | null;
           created_at: string;
         };
         Insert: {
@@ -49,6 +55,8 @@ export type Database = {
           content: string;
           source: "native" | "ocr" | "gemini";
           char_count: number;
+          method?: ExtractionMethod;
+          elements?: DocElement[] | null;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["page_text"]["Insert"]>;
@@ -116,9 +124,15 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["ai_messages"]["Insert"]>;
         Relationships: [];
       };
+      study_state: {
+        Row: { user_id: string; scope: string; key: string; book_id: string | null; value: unknown; updated_at: string };
+        Insert: { user_id: string; scope: string; key: string; book_id?: string | null; value: unknown; updated_at?: string };
+        Update: Partial<Database["public"]["Tables"]["study_state"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: { use_ai_credit: { Args: { p_kind: string }; Returns: boolean } };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

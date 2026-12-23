@@ -1,10 +1,31 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  serverExternalPackages: [],
+  serverExternalPackages: ["word-extractor"],
   webpack: (config) => {
-    // pdfjs-dist ships a Node canvas dependency we don't use in the browser bundle
+    // pdfjs-dist can use a Node canvas package that the browser doesn't need.
     config.resolve.alias.canvas = false;
+    // jsPDF can use these to turn web pages into PDFs. Card export doesn't.
+    config.resolve.alias.html2canvas = false;
+    config.resolve.alias.canvg = false;
     return config;
+  },
+  async headers() {
+    return [
+      {
+        // Lets the voice engine use several processor cores, which makes
+        // narration several times faster. "credentialless" still allows
+        // Supabase and the voice download to load.
+        source: "/:path*",
+        headers: [
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      { source: "/tts/voices/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+    ];
   },
 };
 

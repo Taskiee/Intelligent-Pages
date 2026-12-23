@@ -1,0 +1,145 @@
+import "server-only";
+
+/**
+ * Text AI with automatic fallback. Each provider is used only if its key is
+ * set. When one hits its free limit or fails, the next one answers, so running
+ * out of one free allowance doesn't stop quizzes.
+ */
+export type ProviderName = "gemini" | "groq" | "xai";
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+export type AiRequest = {
+  system: string;
+  turns: ChatTurn[];
+  json?: boolean;
+  maxTokens?: number;
+  /** Base64 JPEG. Only Gemini reads images here. */
+  image?: string;
+};
+type Attempt = { provider: ProviderName; model: string };
+
+export class AiError extends Error {
+  constructor(message: string, readonly code: "not_configured" | "limit" | "failed") {
+    super(message);
+  }
+}
+
+const LABEL: Record<ProviderName, string> = { gemini: "Gemini", groq: "Groq", xai: "Grok" };
+const KEY: Record<ProviderName, string | undefined> = {
+  gemini: process.env.GEMINI_API_KEY,
+  groq: process.env.GROQ_API_KEY,
+  xai: process.env.XAI_API_KEY,
+};
+// Each model has its own free allowance, so a second model is a second chance.
+const MODELS: Record<ProviderName, string[]> = {
+  gemini: list(process.env.GEMINI_MODEL, ["gemini-flash-latest", "gemini-flash-lite-latest"]),
+  groq: list(process.env.GROQ_MODEL, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]),
+  xai: list(process.env.XAI_MODEL, ["grok-4.3"]),
+};
+
+function list(value: string | undefined, fallback: string[]) {
+  const items = value?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+  return items.length ? items : fallback;
+}
+
+export const providerLabel = (p: ProviderName) => LABEL[p];
+
+function attempts(needsImage: boolean): Attempt[] {
+  const order = list(process.env.AI_PROVIDER_ORDER, ["gemini", "groq", "xai"]) as ProviderName[];
+  return order
+    .filter((p) => p in LABEL && KEY[p] && (!needsImage || p === "gemini"))
+    .flatMap((provider) => MODELS[provider].map((model) => ({ provider, model })));
+}
+
+/** `check` can reject a badly formed answer, which moves on to the next model. */
+export async function generate<T = string>(req: AiRequest, check?: (text: string) => T): Promise<{ value: T; provider: ProviderName }> {
+  const queue = attempts(!!req.image);
+  if (!queue.length)
+    throw new AiError(
+      req.image ? "Gemini isn't set up. Add GEMINI_API_KEY to use Gemini AI extraction." : "No AI service is set up. Add GEMINI_API_KEY or GROQ_API_KEY (both have free tiers).",
+      "not_configured"
+    );
+  const deadline = Date.now() + 52_000;
+  let limited = 0;
+  let tried = 0;
+  for (const attempt of queue) {
+    const remaining = deadline - Date.now();
+    if (remaining < 3000) break;
+    tried++;
+    try {
+      const text = attempt.provider === "gemini" ? await callGemini(attempt.model, req, remaining) : await callOpenAiStyle(attempt, req, remaining);
+      if (!text.trim() && !req.image) throw new Error("empty answer");
+      return { value: check ? check(text) : (text as T), provider: attempt.provider };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/^HTTP 429/.test(message)) limited++;
+      console.error(`[ai] ${attempt.provider}/${attempt.model}: ${message.slice(0, 400)}`);
+    }
+  }
+  if (tried && limited === tried) throw new AiError("The free AI limit has been reached for now. Wait a minute and try again.", "limit");
+  throw new AiError("The AI service didn't give a usable answer. Try again.", "failed");
+}
+
+async function post(url: string, headers: Record<string, string>, body: unknown, timeout: number) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(Math.min(timeout, 40_000)),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+async function callGemini(model: string, req: AiRequest, timeout: number): Promise<string> {
+  const contents = req.turns.map((t, i) => ({
+    role: t.role === "assistant" ? "model" : "user",
+    parts: [
+      ...(req.image && i === req.turns.length - 1 ? [{ inlineData: { mimeType: "image/jpeg", data: req.image } }] : []),
+      { text: t.content },
+    ],
+  }));
+  const body = (thinking: boolean) => ({
+    systemInstruction: { parts: [{ text: req.system }] },
+    contents,
+    generationConfig: {
+      // Thinking counts against this number, so it is generous.
+      maxOutputTokens: (req.maxTokens ?? 2000) + 4000,
+      ...(req.json ? { responseMimeType: "application/json" } : {}),
+      ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+    },
+  });
+  const base = process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com";
+  const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const headers = { "x-goog-api-key": KEY.gemini! };
+  const data = await post(url, headers, body(true), timeout).catch((err: Error) => {
+    if (/^HTTP 400/.test(err.message) && /thinking/i.test(err.message)) return post(url, headers, body(false), timeout);
+    throw err;
+  });
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(candidate.finishReason)) throw new Error(`stopped early: ${candidate.finishReason}`);
+  if (!candidate) throw new Error(`no answer: ${JSON.stringify(data.promptFeedback ?? {})}`);
+  return (candidate.content?.parts ?? []).filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text ?? "").join("");
+}
+
+/** Groq and xAI both accept the OpenAI chat format. */
+async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, timeout: number): Promise<string> {
+  const base = provider === "groq" ? process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai" : process.env.XAI_BASE_URL ?? "https://api.x.ai";
+  const data = await post(`${base}/v1/chat/completions`, { Authorization: `Bearer ${KEY[provider]}` }, {
+    model,
+    messages: [{ role: "system", content: req.system }, ...req.turns],
+    // Groq's free tier counts the reserved output against 8,000 tokens a minute.
+    max_completion_tokens: Math.min(req.maxTokens ?? 2000, 3500),
+    ...(req.json ? { response_format: { type: "json_object" } } : {}),
+    ...(/gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}),
+  }, timeout);
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason === "length") throw new Error("stopped early: length");
+  return choice?.message?.content ?? "";
+}
+
+export function parseJson(text: string): unknown {
+  const t = text.replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
+  const start = t.search(/[[{]/);
+  if (start < 0) throw new Error("not JSON");
+  return JSON.parse(t.slice(start, Math.max(t.lastIndexOf("}"), t.lastIndexOf("]")) + 1));
+}

@@ -1,38 +1,133 @@
+@import "@fontsource-variable/literata/index.css";
+@import "@fontsource-variable/literata/wght-italic.css";
+@import "@fontsource-variable/instrument-sans/index.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* A reading room: slate walls, lit paper, and one highlighter. The highlighter
+   colour means "this is being read aloud" and is used for nothing else. */
 :root {
   color-scheme: light;
+  --canvas: 229 235 240;
+  --panel: 255 255 255;
+  --raised: 243 246 249;
+  --line: 203 213 222;
+  --ink: 22 33 43;
+  --muted: 82 98 113;
+  --accent: 28 91 143;
+  --on-accent: 255 255 255;
+  --mark: 255 211 77;
+  --danger: 176 42 42;
+  --good: 28 112 82;
+}
+.dark {
+  color-scheme: dark;
+  --canvas: 19 27 35;
+  --panel: 27 37 48;
+  --raised: 37 50 64;
+  --line: 52 68 84;
+  --ink: 232 237 241;
+  --muted: 160 176 190;
+  --accent: 132 189 234;
+  --on-accent: 14 26 38;
+  --mark: 244 192 78;
+  --danger: 244 143 133;
+  --good: 126 209 172;
 }
 
 body {
-  background: #faf7f0;
-  color: #1c1a17;
+  background: rgb(var(--canvas));
+  color: rgb(var(--ink));
 }
-
-.dark body {
-  background: #0a0a0a;
-  color: #f5f5f4;
-}
-
 ::selection {
-  background: #b5622a33;
+  background: rgb(var(--accent) / 0.3);
 }
-
-.focus-ring:focus-visible {
-  outline: 2px solid #3d5a4c;
+button, select, input, textarea, a, summary, [tabindex] {
+  @apply outline-none;
+}
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }
 
-.dark .focus-ring:focus-visible {
-  outline-color: #7fa88f;
+@layer components {
+  .btn {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel px-3 text-sm font-medium text-ink transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-on-accent hover:bg-accent/85;
+  }
+  .btn-quiet {
+    @apply border-transparent bg-transparent hover:bg-raised;
+  }
+  .btn-on {
+    @apply border-accent bg-accent/15 text-ink;
+  }
+  .btn-icon {
+    @apply w-9 px-0;
+  }
+  .field {
+    @apply min-h-9 rounded-md border border-line bg-panel px-2.5 text-sm text-ink placeholder:text-muted;
+  }
+  .note {
+    @apply rounded-md border border-line bg-raised px-3 py-2 text-sm text-ink;
+  }
 }
+
+/* What is being read aloud: a highlighter stroke on the words, and a bar in the margin. */
+.reading {
+  background: linear-gradient(rgb(var(--mark) / 0.42), rgb(var(--mark) / 0.42)) no-repeat 0 60% / 100% 82%;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.reading-bar {
+  box-shadow: -3px 0 0 0 rgb(var(--mark));
+}
+
+/* Original pages stay on white paper in both themes, as printed. */
+.paper {
+  --ink: 22 33 43;
+  background: #fff;
+  color: #16212b;
+  color-scheme: light;
+}
+.flow-page h1 { font-size: 1.6em; font-weight: 700; line-height: 1.25; }
+.flow-page h2 { font-size: 1.3em; font-weight: 700; line-height: 1.3; }
+.flow-page h3, .flow-page h4, .flow-page h5, .flow-page h6 { font-size: 1.1em; font-weight: 700; }
+.flow-page img { max-width: 100%; height: auto; margin-inline: auto; }
+.flow-page ul, .notes-editor ul { list-style: disc; padding-left: 1.4em; }
+.flow-page ol, .notes-editor ol { list-style: decimal; padding-left: 1.6em; }
+.flow-page table, .notes-editor table { border-collapse: collapse; width: 100%; }
+.flow-page td, .flow-page th { border: 1px solid #c3ccd4; padding: 4px 8px; vertical-align: top; }
+
+.notes-editor .ProseMirror { min-height: 100%; padding: 14px 16px; outline: none; line-height: 1.6; }
+.notes-editor h1 { font-size: 1.5em; font-weight: 700; margin: 0.6em 0 0.3em; }
+.notes-editor h2 { font-size: 1.2em; font-weight: 650; margin: 0.6em 0 0.3em; }
+.notes-editor p { margin: 0 0 0.5em; }
+.notes-editor td, .notes-editor th { border: 1px solid rgb(var(--line)); padding: 6px; min-width: 40px; vertical-align: top; }
+.notes-editor th { background: rgb(var(--raised)); font-weight: 600; text-align: left; }
+.notes-editor td p, .notes-editor th p { margin: 0; }
+.notes-editor mark { border-radius: 2px; color: #16212b; }
+.notes-editor .selectedCell { background: rgb(var(--accent) / 0.18); }
+.notes-editor .is-empty:first-child::before { content: attr(data-placeholder); color: rgb(var(--muted)); float: left; height: 0; pointer-events: none; }
+
+.sketch .excalidraw { --color-primary: rgb(var(--accent)); }
+
+@keyframes finished {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.finished { animation: finished 500ms ease-out 2; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

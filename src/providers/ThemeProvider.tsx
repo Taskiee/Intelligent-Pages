@@ -13,18 +13,18 @@ type ThemeContextValue = { theme: Theme; toggle: () => void };
 // unable to see a Provider that IS actually mounted higher up. A theme
 // toggle should never be able to 500 the whole site, so this falls back
 // to a harmless no-op instead of throwing.
-const DEFAULT_THEME: ThemeContextValue = { theme: "light", toggle: () => {} };
+const DEFAULT_THEME: ThemeContextValue = { theme: "dark", toggle: () => {} };
 
 const ThemeContext = createContext<ThemeContextValue>(DEFAULT_THEME);
 
 const STORAGE_KEY = "theme";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-    const initial = stored ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const initial: Theme = stored === "light" ? "light" : "dark";
     setTheme(initial);
     document.documentElement.classList.toggle("dark", initial === "dark");
   }, []);

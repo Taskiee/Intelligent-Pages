@@ -7,10 +7,9 @@ export default function SignOutButton() {
   const router = useRouter();
   return (
     <button
-      className="focus-ring rounded-md px-2 py-1 hover:bg-white dark:hover:bg-neutral-800"
+      className="btn btn-quiet"
       onClick={async () => {
-        const supabase = createClient();
-        await supabase.auth.signOut();
+        await createClient().auth.signOut();
         router.push("/login");
         router.refresh();
       }}

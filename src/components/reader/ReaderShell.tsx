@@ -1,229 +1,206 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import type { Book } from "@/lib/types/database.types";
-import { createClient } from "@/lib/supabase/client";
-import { usePdfDocument } from "@/hooks/usePdfDocument";
-import { usePageText, type ExtractionMode } from "@/hooks/usePageText";
-import { useReadAloud } from "@/hooks/useReadAloud";
-import { useNotes } from "@/hooks/useNotes";
-import PdfCanvas from "./PdfCanvas";
-import TextPanel from "./TextPanel";
-import ExtractionModeToggle from "./ExtractionModeToggle";
-import ReadAloudControls from "@/components/read-aloud/ReadAloudControls";
+import { ArrowLeft, BookOpen, Focus, MessageCircle, NotebookPen, PanelRightClose, Shapes } from "lucide-react";
+import AssistantPanel, { type ExplainRequest } from "@/components/assistant/AssistantPanel";
 import NotesPanel from "@/components/notes/NotesPanel";
-import FocusMode from "@/components/focus/FocusMode";
+import PlayerBar from "@/components/player/PlayerBar";
+import type { SketchInsert } from "@/components/sketch/SketchBoard";
+import CardsPanel from "@/components/study/CardsPanel";
+import QuizPanel from "@/components/study/QuizPanel";
+import TasksPanel from "@/components/study/TasksPanel";
+import TimersPanel from "@/components/study/TimersPanel";
 import ThemeToggle from "@/components/ui/ThemeToggle";
-import { useFlashcards } from "@/hooks/useFlashcards";
+import { toast } from "@/components/ui/Toasts";
+import { useBook, usePage } from "@/hooks/useBook";
+import { useNarration } from "@/hooks/useNarration";
+import { useNotes } from "@/hooks/useNotes";
+import { useStudyClock } from "@/hooks/useStudyClock";
+import { pageToText, type ExtractionMethod } from "@/lib/document/model";
+import { useStudyState } from "@/lib/study/store";
+import { createClient } from "@/lib/supabase/client";
+import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
+import ContentsMenu from "./ContentsMenu";
+import OriginalPanel from "./OriginalPanel";
+import TextPanel from "./TextPanel";
 
-export default function ReaderShell({ book, fileUrl }: { book: Book; fileUrl: string | null }) {
-  const supabase = createClient();
-  const { pdf, isLoading, error } = usePdfDocument(fileUrl);
-  const [pageNumber, setPageNumber] = useState(book.last_page || 1);
-  const [extractionMode, setExtractionMode] = useState<ExtractionMode>("standard");
-  const pageState = usePageText(book.id, pdf, pageNumber, extractionMode);
-  const readAloud = useReadAloud(pageState.text ?? "");
-  const notes = useNotes(book.id);
-  const notesEditorRef = useRef<HTMLDivElement>(null);
-  const flashcards = useFlashcards(`flashcards:${book.id}`);
+const SketchBoard = dynamic(() => {
+  // Read by the board as it loads, so its fonts come from this site.
+  (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH = "/excalidraw/";
+  return import("@/components/sketch/SketchBoard");
+}, { ssr: false, loading: () => <p className="p-4 text-sm text-muted">Opening the sketch board</p> });
 
-  const [notesModeActive, setNotesModeActive] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [highlightColor, setHighlightColor] = useState("#fde68a");
-  const [lastCapturedSelection, setLastCapturedSelection] = useState<string | null>(null);
-  const sessionPages = useRef(new Map<number, string>());
+type Tool = "notes" | "timer" | "tasks" | "quiz" | "cards";
+const TOOLS: { id: Tool; label: string }[] = [
+  { id: "notes", label: "Notes" }, { id: "timer", label: "Timer" }, { id: "tasks", label: "Tasks" }, { id: "quiz", label: "Quiz" }, { id: "cards", label: "Cards" },
+];
+const NO_PAGES: number[] = [];
+/** A page counts as read after this long, so flicking past doesn't count. */
+const READ_AFTER_MS = 4000;
+
+export default function ReaderShell({ book }: { book: Book }) {
+  const { doc, outline, error, retry } = useBook(book);
+  const pageCount = doc?.pageCount ?? book.page_count;
+  const [pageNumber, setPageNumber] = useState(() => Math.min(Math.max(1, book.last_page || 1), book.page_count));
+  const [method, setMethod] = useState<ExtractionMethod>("standard");
+  const pageState = usePage(doc, pageNumber, method);
+  const narration = useNarration(doc, pageState.page, method, setPageNumber);
+  const notes = useNotes(book.id, book.user_id);
+  const [pagesRead, setPagesRead] = useStudyState<number[]>(book.id, "pagesRead", NO_PAGES);
+  useStudyClock();
+
+  const [focus, setFocus] = useState(false);
+  const [tool, setTool] = useState<Tool | null>("notes");
+  const [sketch, setSketch] = useState(false);
+  const [sketchInsert, setSketchInsert] = useState<SketchInsert | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [assistant, setAssistant] = useState(false);
+  const [explain, setExplain] = useState<ExplainRequest | null>(null);
+  const [narrowView, setNarrowView] = useState<"page" | "text">("text");
+
+  const go = useCallback((n: number) => setPageNumber(Math.min(Math.max(1, n), pageCount)), [pageCount]);
 
   useEffect(() => {
-    const savedColor = localStorage.getItem(`highlight-color:${book.id}`);
-    if (savedColor) setHighlightColor(savedColor);
-    const savedMode = localStorage.getItem(`extraction-mode:${book.id}`);
-    if (savedMode === "gemini" || savedMode === "standard") setExtractionMode(savedMode);
+    if (localStorage.getItem(`extraction-mode:${book.id}`) === "gemini") setMethod("gemini");
   }, [book.id]);
+  function chooseMethod(m: ExtractionMethod) {
+    setMethod(m);
+    localStorage.setItem(`extraction-mode:${book.id}`, m);
+  }
 
+  // Remember the place, and which pages have actually been read.
   useEffect(() => {
-    localStorage.setItem(`highlight-color:${book.id}`, highlightColor);
-  }, [book.id, highlightColor]);
-
-  function handleExtractionModeChange(mode: ExtractionMode) {
-    setExtractionMode(mode);
-    localStorage.setItem(`extraction-mode:${book.id}`, mode);
-  }
-
-  // Persist last_page + reading_progress on page change.
+    if (!doc) return;
+    const id = setTimeout(() => void createClient().from("books").update({ last_page: pageNumber }).eq("id", book.id).then(({ error: e }) => e && console.warn("[reader] place not saved:", e.message)), 600);
+    return () => clearTimeout(id);
+  }, [doc, pageNumber, book.id]);
+  const pageReady = !!pageState.page;
   useEffect(() => {
-    if (pageState.status !== "ready") return;
-    sessionPages.current.set(pageNumber, pageState.text ?? "");
+    if (!pageReady) return;
+    const id = setTimeout(() => setPagesRead((prev) => (prev.includes(pageNumber) ? prev : [...prev, pageNumber].sort((a, b) => a - b))), READ_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [pageReady, pageNumber, setPagesRead]);
+  useEffect(() => {
+    if (!pagesRead.length) return;
+    void createClient().from("reading_progress")
+      .upsert({ book_id: book.id, user_id: book.user_id, pages_completed: pagesRead.length, percentage: Math.min(100, Math.round((pagesRead.length / pageCount) * 10000) / 100) }, { onConflict: "book_id" })
+      .then(({ error: e }) => e && console.warn("[reader] progress not saved:", e.message));
+  }, [pagesRead, pageCount, book.id, book.user_id]);
 
-    supabase.from("books").update({ last_page: pageNumber }).eq("id", book.id).then(() => {});
-
-    const pagesCompleted = Math.max(pageNumber, sessionPages.current.size);
-    const percentage = Math.min(100, Math.round((pageNumber / book.page_count) * 100 * 100) / 100);
-    supabase
-      .from("reading_progress")
-      .upsert(
-        { book_id: book.id, user_id: book.user_id, pages_completed: pagesCompleted, percentage },
-        { onConflict: "book_id" }
-      )
-      .then(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageNumber, pageState.status]);
-
-  function handleSentencesSelected(paragraphs: string[]) {
-    notes.insertCapturedText(paragraphs, notesEditorRef.current);
-    setLastCapturedSelection(paragraphs.join("\n\n"));
-    flashcards.addFromNoteBlocks(paragraphs);
+  // Space plays and pauses, except where it means something else.
+  const toggle = narration.toggle;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || t.closest("input, textarea, select, button, a, summary, .excalidraw, [role=textbox]")) return;
+      e.preventDefault();
+      if (!e.repeat) toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggle]);
+  /** After a mouse or touch click, give up focus so Space goes back to the player. */
+  function releaseFocus(e: React.MouseEvent) {
+    if (e.detail > 0) (e.target as HTMLElement).closest<HTMLElement>("button")?.blur();
   }
 
-  function goToPage(next: number) {
-    if (next < 1 || next > book.page_count) return;
-    readAloud.stop();
-    setPageNumber(next);
-  }
+  const pageText = useMemo(() => (pageState.page ? pageToText(pageState.page.elements) : ""), [pageState.page]);
+  const current = narration.current?.page === pageNumber && narration.status !== "stopped" ? narration.current : null;
+  const speaking = narration.status === "playing";
 
-  /** Notes Mode off closes the floating notes box; turning it back on reopens it. */
-  function toggleNotesMode() {
-    setNotesModeActive((v) => !v);
-  }
+  const capture = (text: string) => toast(notes.capture(text) ? "Added to your notes." : "Your notes aren't available right now.", 2500);
+  const askExplain = (text: string) => {
+    setExplain({ text, id: Date.now() });
+    setAssistant(true);
+  };
 
-  if (error) {
-    return <div className="p-10 text-center text-red-600 dark:text-red-400">Couldn&apos;t load this PDF: {error}</div>;
-  }
-  if (isLoading || !pdf) {
-    return <div className="p-10 text-center text-ink/50 dark:text-neutral-500">Loading PDF…</div>;
-  }
-
-  // Book page and transcript panel always split the available width evenly
-  // (50/50) — this grid is unaffected by whether the AI Assistant is open,
-  // since that's a floating overlay now rather than a docked column.
-  const readingSurface = (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <ReadAloudControls
-          isPlaying={readAloud.isPlaying}
-          isPaused={readAloud.isPaused}
-          speed={readAloud.speed}
-          highlightColor={highlightColor}
-          onPlay={readAloud.play}
-          onPause={readAloud.pause}
-          onResume={readAloud.resume}
-          onStop={readAloud.stop}
-          onRewind={() => readAloud.rewind(10)}
-          onSkipForward={() => readAloud.skipForward(10)}
-          onSpeedChange={readAloud.setSpeed}
-          onColorChange={setHighlightColor}
-        />
-      </div>
-      <ExtractionModeToggle mode={extractionMode} onChange={handleExtractionModeChange} />
-      <div className="grid grid-cols-2 gap-3">
-        <PdfCanvas pdf={pdf} pageNumber={pageNumber} />
-        <div className="overflow-auto rounded-lg border border-line bg-white dark:border-neutral-700 dark:bg-neutral-900">
-          <TextPanel
-            pageState={pageState}
-            activeSentenceIndex={readAloud.sentenceIndex}
-            isSpeaking={readAloud.isPlaying}
-            wordHighlight={readAloud.wordHighlight}
-            supportsWordBoundary={readAloud.supportsWordBoundary}
-            notesModeActive={notesModeActive}
-            highlightColor={highlightColor}
-            onSentencesSelected={handleSentencesSelected}
-          />
-        </div>
-      </div>
-      <div className="flex items-center justify-between">
-        <button
-          onClick={() => goToPage(pageNumber - 1)}
-          disabled={pageNumber <= 1}
-          className="focus-ring rounded-md border border-line px-3 py-1.5 text-sm text-ink/70 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300"
-        >
-          ← Previous
-        </button>
-        <span className="text-sm text-ink/50 dark:text-neutral-500">
-          Page {pageNumber} of {book.page_count}
-        </span>
-        <button
-          onClick={() => goToPage(pageNumber + 1)}
-          disabled={pageNumber >= book.page_count}
-          className="focus-ring rounded-md border border-line px-3 py-1.5 text-sm text-ink/70 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300"
-        >
-          Next →
-        </button>
-      </div>
-    </div>
-  );
-
-  const toolbar = (
-    <div className="mx-auto flex max-w-6xl items-center justify-between px-6 pt-6">
-      <Link href="/library" className="focus-ring text-sm text-ink/60 hover:text-ink dark:text-neutral-400 dark:hover:text-neutral-100">
-        ← Library
-      </Link>
-      <h1 className="line-clamp-1 font-serif text-lg text-ink dark:text-neutral-100">{book.title}</h1>
-      <div className="flex items-center gap-2">
-        <button
-          onClick={toggleNotesMode}
-          className={cn(
-            "focus-ring rounded-md border px-3 py-1.5 text-sm",
-            notesModeActive
-              ? "border-accent bg-accent/10 text-accent dark:border-accent-dark dark:bg-accent-dark/10 dark:text-accent-dark"
-              : "border-line text-ink/60 dark:border-neutral-700 dark:text-neutral-400"
-          )}
-        >
-          Notes Mode {notesModeActive ? "On" : "Off"}
-        </button>
-        <button
-          onClick={() => setFocusMode((v) => !v)}
-          className={cn(
-            "focus-ring rounded-md border px-3 py-1.5 text-sm",
-            focusMode
-              ? "border-accent bg-accent/10 text-accent dark:border-accent-dark dark:bg-accent-dark/10 dark:text-accent-dark"
-              : "border-line text-ink/60 dark:border-neutral-700 dark:text-neutral-400"
-          )}
-        >
-          {focusMode ? "Exit Focus Mode" : "Focus Mode"}
-        </button>
-        <ThemeToggle />
-      </div>
-    </div>
-  );
-
-  const quizSources = Array.from(sessionPages.current.entries()).map(([n, text]) => ({ pageNumber: n, text }));
-
-  if (focusMode) {
+  if (error)
     return (
-      <div>
-        {toolbar}
-        <FocusMode
-          readingSurface={readingSurface}
-          bookId={book.id}
-          pageNumber={pageNumber}
-          pageText={pageState.text ?? ""}
-          notesHtml={notes.html}
-          notesStatus={notes.status}
-          onNotesChange={notes.updateHtml}
-          notesEditorRef={notesEditorRef}
-          lastCapturedSelection={lastCapturedSelection}
-          quizSources={quizSources}
-        />
-      </div>
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 className="font-serif text-2xl font-semibold">{book.title} couldn&apos;t be opened</h1>
+        <p role="alert" className="max-w-md text-muted">{error}</p>
+        <div className="flex gap-2"><button className="btn btn-primary" onClick={retry}>Try again</button><Link href="/library" className="btn">Back to library</Link></div>
+      </main>
     );
-  }
+
+  const text = doc && (
+    <TextPanel
+      doc={doc} pageNumber={pageNumber} state={pageState} method={method} onMethod={chooseMethod} current={current} speaking={speaking}
+      onListen={narration.playAt} capturing={focus ? tool === "notes" && !sketch : notesOpen} onCapture={capture} onExplain={askExplain} roomy={focus}
+      onSketch={focus ? (t) => (setSketch(true), setSketchInsert({ text: t, id: Date.now() })) : undefined}
+    />
+  );
 
   return (
-    <div>
-      {toolbar}
-      <div className="mx-auto max-w-6xl px-6 py-6">{readingSurface}</div>
+    <div ref={root} onClick={releaseFocus} className="flex h-dvh flex-col overflow-hidden">
+      <header className="flex items-center gap-1 border-b border-line bg-panel px-2 py-1.5 sm:px-3">
+        <Link href="/library" className="btn btn-quiet px-2" aria-label="Back to library"><ArrowLeft size={18} /><span className="hidden lg:inline">Library</span></Link>
+        <ContentsMenu outline={outline} pageNumber={pageNumber} onGo={go} />
+        <h1 className="min-w-0 flex-1 truncate px-1 font-serif font-semibold sm:text-center">{book.title}</h1>
+        {!focus && <button className={cn("btn btn-quiet px-2 sm:px-3", notesOpen && "btn-on")} aria-pressed={notesOpen} onClick={() => setNotesOpen(!notesOpen)} aria-label="Notes"><NotebookPen size={18} /><span className="hidden lg:inline">Notes</span></button>}
+        {focus && <button className={cn("btn btn-quiet px-2 sm:px-3", sketch && "btn-on")} aria-pressed={sketch} onClick={() => setSketch(!sketch)} aria-label="Sketch board"><Shapes size={18} /><span className="hidden lg:inline">Sketch</span></button>}
+        <button className={cn("btn btn-quiet px-2 sm:px-3", assistant && "btn-on")} aria-pressed={assistant} onClick={() => setAssistant(!assistant)} aria-label="AI assistant"><MessageCircle size={18} /><span className="hidden lg:inline">Ask AI</span></button>
+        <button className={cn("btn btn-quiet px-2 sm:px-3", focus && "btn-on")} aria-pressed={focus} aria-label="Focus mode" onClick={() => (setFocus(!focus), setNotesOpen(false), setSketch(false), setTool(window.innerWidth < 768 ? null : tool ?? "notes"))}><Focus size={18} /><span className="hidden lg:inline">Focus</span></button>
+        <ThemeToggle />
+      </header>
+      {doc?.notices.map((n) => <Notice key={n} text={n} />)}
 
-      {notesModeActive && (
-        <NotesPanel
-          title="Notes"
-          html={notes.html}
-          status={notes.status}
-          onChange={notes.updateHtml}
-          editorRef={notesEditorRef}
-          onClose={() => setNotesModeActive(false)}
-        />
+      {!doc ? (
+        <div role="status" className="flex flex-1 items-center justify-center gap-2 text-muted"><BookOpen size={20} />Opening your book</div>
+      ) : focus ? (
+        <main className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className={cn("min-h-0 min-w-0 flex-1", sketch && "md:max-w-[42%]", (sketch || tool) && "max-md:max-h-[45%]")}>{text}</div>
+          {sketch ? (
+            <div className="min-h-0 min-w-0 flex-1 border-line max-md:border-t md:border-l"><SketchBoard bookId={book.id} insert={sketchInsert} onClose={() => setSketch(false)} /></div>
+          ) : (
+            <div className={cn("flex min-h-0 flex-col border-line bg-panel max-md:border-t md:w-[380px] md:border-l", tool ? "max-md:flex-1" : "md:w-auto")}>
+              <div role="tablist" aria-label="Study tools" className="flex shrink-0 border-b border-line bg-raised p-1">
+                {TOOLS.map((t) => (
+                  <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)} className={cn("min-h-9 flex-1 rounded px-2 text-sm font-medium", tool === t.id ? "bg-panel text-ink shadow-sm" : "text-muted hover:text-ink")}>{t.label}</button>
+                ))}
+                {tool && <button className="btn btn-quiet btn-icon" onClick={() => setTool(null)} aria-label="Hide study tools"><PanelRightClose size={17} /></button>}
+              </div>
+              {tool && (
+                <div role="tabpanel" className={cn("min-h-0 flex-1", tool !== "notes" && "overflow-auto")}>
+                  {tool === "notes" && <NotesPanel title={book.title} notes={notes} />}
+                  {tool === "timer" && <TimersPanel />}
+                  {tool === "tasks" && <TasksPanel />}
+                  {tool === "quiz" && <QuizPanel doc={doc} pageNumber={pageNumber} onGo={go} />}
+                  {tool === "cards" && <CardsPanel doc={doc} pageNumber={pageNumber} onGo={go} />}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      ) : (
+        <main className="flex min-h-0 flex-1 flex-col">
+          <div role="tablist" aria-label="View" className="flex shrink-0 border-b border-line bg-raised p-1 md:hidden">
+            {(["page", "text"] as const).map((v) => <button key={v} role="tab" aria-selected={narrowView === v} onClick={() => setNarrowView(v)} className={cn("min-h-9 flex-1 rounded text-sm font-medium", narrowView === v ? "bg-panel shadow-sm" : "text-muted")}>{v === "page" ? "Original page" : "Text"}</button>)}
+          </div>
+          <div className="grid min-h-0 flex-1 md:grid-cols-2">
+            <div className={cn("min-h-0 min-w-0", narrowView !== "page" && "max-md:hidden")}>
+              <OriginalPanel doc={doc} pageNumber={pageNumber} page={pageState.page} activeId={current?.elementId ?? null} focusIds={current?.focusIds ?? NO_IDS} speaking={speaking} onListen={(id) => narration.playAt(id, 0)} />
+            </div>
+            <div className={cn("min-h-0 min-w-0 border-line md:border-l", narrowView !== "text" && "max-md:hidden")}>{text}</div>
+          </div>
+        </main>
       )}
+
+      <PlayerBar narration={narration} pageNumber={pageNumber} pageCount={pageCount} onGo={go} />
+      {!focus && notesOpen && <NotesPanel title={book.title} notes={notes} floating onClose={() => setNotesOpen(false)} />}
+      {assistant && <AssistantPanel bookId={book.id} pageNumber={pageNumber} pageText={pageText} explain={explain} onClose={() => setAssistant(false)} />}
     </div>
   );
+}
+const NO_IDS: string[] = [];
+
+function Notice({ text }: { text: string }) {
+  const [open, setOpen] = useState(true);
+  if (!open) return null;
+  return <p className="flex items-center justify-between gap-3 border-b border-line bg-raised px-4 py-1.5 text-sm">{text}<button className="btn btn-quiet min-h-8" onClick={() => setOpen(false)}>Dismiss</button></p>;
 }

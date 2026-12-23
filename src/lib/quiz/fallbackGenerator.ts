@@ -1,16 +1,7 @@
 import { splitIntoSentences } from "@/lib/utils";
 
-export type QuizQuestion = {
-  id: string;
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
-  /** Honest labeling: fallback questions are text-based practice, not
-   * AI reasoning questions, and the UI must say so — never claim quality
-   * it didn't produce. */
-  kind: "reasoning" | "text-based";
-};
+import type { QuizQuestion } from "@/lib/ai/quiz";
+export type { QuizQuestion };
 
 /**
  * Real (not fake) fallback quiz generator, built from actual page text and
@@ -42,11 +33,12 @@ export function generateFallbackQuiz(sourceTexts: string[], count = 5): QuizQues
       .filter((c) => c.w.length > 4);
 
     if (candidateIndices.length === 0) {
+      const choices = shuffleOptions([sentence, ...pickDistractors(allSentences, sentence, 3)]);
       return {
         id: `fallback-${i}`,
-        prompt: `Which sentence appears in the material?\n\n"${sentence}"`,
-        options: shuffleOptions([sentence, ...pickDistractors(allSentences, sentence, 3)]).options,
-        correctIndex: shuffleOptions([sentence, ...pickDistractors(allSentences, sentence, 3)]).correctIndex,
+        prompt: "Which sentence appears in the material?",
+        options: choices.options,
+        correctIndex: choices.correctIndex,
         explanation: "This sentence is quoted directly from the text you've read.",
         kind: "text-based",
       };
