@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { Page } from "@/components/shell/AppShell";
 import BookPicker, { NoBooks, useChosenBook } from "@/components/shell/BookPicker";
 import { useCards } from "@/hooks/useCards";
@@ -10,7 +10,7 @@ import { useQuiz } from "@/hooks/useQuiz";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import { pageSpan } from "@/lib/when";
-import { QuizOptions, QuizResults, QuizStart } from "./QuizParts";
+import { MODES, QuizForward, QuizLeft, QuizOptions, QuizResults, QuizStart } from "./QuizParts";
 
 export default function QuizPage({ bookId }: { bookId?: string }) {
   const book = useChosenBook(bookId);
@@ -23,7 +23,7 @@ function QuizFor({ book }: { book: Book }) {
   const q = useQuiz(book, book.last_page, useLazyDoc(book));
   const { cards } = useCards(book.id);
   const active = q.quiz && !q.quiz.submitted && !q.busy && !q.error ? q.quiz : null;
-  const last = active && q.at === active.questions.length - 1;
+  const openPage = (p: number) => router.push(`/book/${book.id}?page=${p}`);
   return (
     <Page wide title="Test your understanding" intro={active ? `From ${pageSpan(active.range)} of ${book.title}` : "Short quizzes on the pages you've just read."} action={<BookPicker book={book} path="/quiz" />}>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
@@ -35,17 +35,18 @@ function QuizFor({ book }: { book: Book }) {
                 {active.questions.map((x, i) => <button key={x.id} aria-label={`Question ${i + 1}${active.answers[x.id] === undefined ? "" : ", answered"}`} aria-current={i === q.at || undefined} onClick={() => q.goTo(i)} className="flex-1 py-1.5"><span className={cn("block h-1.5 rounded-full", i === q.at ? "bg-accent" : active.answers[x.id] !== undefined ? "bg-muted" : "bg-raised")} /></button>)}
               </div>
               <div className="card mt-5 p-5 sm:p-8">
-                <QuizOptions q={q} large />
+                <QuizOptions q={q} large onGo={openPage} />
                 {q.question?.kind === "text-based" && <p className="mt-4 text-sm text-muted">Basic practice, made without AI.</p>}
               </div>
               <div className="mt-6 flex justify-between gap-2">
                 <button className="btn" disabled={q.at === 0} onClick={() => q.goTo(q.at - 1)}>Previous</button>
-                {last ? <button className="btn btn-primary" onClick={q.submit}>See results{q.unanswered > 0 && ` (${q.unanswered} unanswered)`}</button> : <button className="btn btn-primary" onClick={() => q.goTo(q.at + 1)}>Next question<ArrowRight size={17} /></button>}
+                <QuizForward q={q} />
               </div>
+              <QuizLeft q={q} />
             </>
           ) : (
             <div className="card p-5 sm:p-8">
-              {q.quiz?.submitted && !q.busy && !q.error ? <QuizResults q={q} onGo={(p) => router.push(`/book/${book.id}?page=${p}`)} /> : q.ready ? <QuizStart q={q} /> : <p className="text-muted">Opening your last quiz</p>}
+              {q.quiz?.submitted && !q.busy && !q.error ? <QuizResults q={q} onGo={openPage} /> : q.ready ? <QuizStart q={q} /> : <p className="text-muted">Opening your last quiz</p>}
             </div>
           )}
         </div>
@@ -55,6 +56,7 @@ function QuizFor({ book }: { book: Book }) {
           <dl className="mt-4 space-y-3 border-t border-line pt-4 text-[15px]">
             <div className="flex justify-between"><dt className="text-muted">You&apos;re on page</dt><dd className="tabular-nums">{book.last_page} of {book.page_count}</dd></div>
             <div className="flex justify-between"><dt className="text-muted">Next quiz covers</dt><dd>{pageSpan(q.range)}</dd></div>
+            {active && <div className="flex justify-between"><dt className="text-muted">Answers</dt><dd>{MODES[active.mode ?? "full"].name}</dd></div>}
             <div className="flex justify-between"><dt className="text-muted">Cards</dt><dd className="tabular-nums">{cards.length}</dd></div>
           </dl>
           {q.quiz && !q.busy && (
