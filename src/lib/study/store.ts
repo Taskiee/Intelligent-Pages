@@ -120,6 +120,19 @@ export function useStudyReady(scope: string, key: string): boolean {
   return useSyncExternalStore((l) => (entry.listeners.add(l), () => void entry.listeners.delete(l)), () => entry.ready, () => false);
 }
 
+/** Saves something new outside a component, where nothing is stored under this key yet. */
+export function putStudyState(scope: string, key: string, value: unknown) {
+  const e = getEntry<unknown>(scope, key, value);
+  Object.assign(e, { value, updatedAt: Date.now(), loaded: true, ready: true, queued: [] });
+  try {
+    localStorage.setItem(storageKey(scope, key), JSON.stringify({ value, updatedAt: e.updatedAt }));
+  } catch {
+    // The account copy still saves.
+  }
+  e.listeners.forEach((l) => l());
+  save(e, 0);
+}
+
 /** Deletes saved data here and in the account. */
 export async function forgetStudyState(scope: string, key: string) {
   const e = entries.get(`${scope}:${key}`);

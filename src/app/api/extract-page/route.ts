@@ -21,7 +21,7 @@ Join words hyphenated across lines. If the page is blank return {"elements": []}
 export async function POST(req: Request) {
   const { bookId, pageNumber, image } = await req.json().catch(() => ({}));
   if (typeof image !== "string" || !Number.isInteger(pageNumber)) return NextResponse.json({ error: "image and pageNumber are required", code: "bad_request" }, { status: 400 });
-  const guard = await guardAi("extract", bookId);
+  const guard = await guardAi("extract", bookId ?? undefined);
   if ("response" in guard) return guard.response;
   try {
     const { value: elements } = await generate(

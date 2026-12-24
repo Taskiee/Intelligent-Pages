@@ -23,8 +23,8 @@ async function getWorker() {
 /** Below this, a paragraph is flagged as uncertain instead of trusted. */
 const LOW_CONFIDENCE = 72;
 
-/** Reads a scanned page in the browser. `confidence` is 0 to 100. */
-export async function ocrPage(canvas: HTMLCanvasElement, pageNumber: number, progress?: (f: number) => void): Promise<{ elements: DocElement[]; confidence: number }> {
+/** Reads a scanned page in the browser. `confidence` is 0 to 100, and `lines` keeps the printed line breaks. */
+export async function ocrPage(canvas: HTMLCanvasElement, pageNumber: number, progress?: (f: number) => void): Promise<{ elements: DocElement[]; confidence: number; lines: string }> {
   const worker = await getWorker();
   onProgress = progress ?? null;
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
@@ -53,5 +53,5 @@ export async function ocrPage(canvas: HTMLCanvasElement, pageNumber: number, pro
       });
     })
   );
-  return { elements: linkElements(elements), confidence: data.confidence ?? 0 };
+  return { elements: linkElements(elements), confidence: data.confidence ?? 0, lines: data.text ?? "" };
 }

@@ -9,6 +9,10 @@ export type QuizQuestion = {
   page?: number;
   /** "text-based" questions are made without AI and are labelled as basic practice. */
   kind: "reasoning" | "text-based";
+  /** A case or passage to read first (uploaded papers). */
+  passage?: string;
+  /** Which parts AI supplied because the uploaded file didn't have them. */
+  ai?: { options?: boolean; answer?: boolean; explanation?: boolean; unsure?: boolean };
 };
 export type Concepts = { title: string; points: CardPoint[] };
 

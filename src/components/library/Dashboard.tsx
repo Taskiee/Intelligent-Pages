@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { CircleHelp, Plus } from "lucide-react";
 import { Page } from "@/components/shell/AppShell";
 import { useWorkspace } from "@/components/shell/Workspace";
 import type { ExtractionMethod } from "@/lib/document/model";
@@ -29,7 +29,7 @@ export default function Dashboard({ upload }: { upload: boolean }) {
   if (job) return <Processing checked={job.checked} method={job.method} onDone={() => (setJob(null), void refresh())} />;
   return (
     <div className="min-h-full" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), e.dataTransfer.files[0] && !dialog && setDialog({ file: e.dataTransfer.files[0] }))}>
-      <Page title={hello} intro={books.length ? "Pick up where you left off." : "Upload a book to get started."} action={<button className="btn btn-primary min-h-11" onClick={() => setDialog({})}><Plus size={18} />Upload book</button>}>
+      <Page title={hello} intro={books.length ? "Pick up where you left off." : "Upload a book to get started."} action={<div className="flex flex-wrap gap-2"><Link href="/quiz?upload=1" className="btn min-h-11"><CircleHelp size={17} />Quiz from a PDF</Link><button className="btn btn-primary min-h-11" onClick={() => setDialog({})}><Plus size={18} />Upload book</button></div>}>
         {failed && <p role="alert" className="note mb-6">Your library couldn&apos;t be loaded. <button className="link" onClick={refresh}>Try again</button></p>}
         {books.length > 0 ? (
           <>

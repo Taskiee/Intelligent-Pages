@@ -9,7 +9,7 @@ const SYSTEM = `You help someone understand a book they are reading. Base answer
 export async function POST(req: Request) {
   const { bookId, pageNumber, pageText, message, history, mode } = await req.json().catch(() => ({}));
   if (typeof message !== "string" || !message.trim()) return NextResponse.json({ error: "A question is required", code: "bad_request" }, { status: 400 });
-  const guard = await guardAi("chat", bookId);
+  const guard = await guardAi("chat", bookId ?? undefined);
   if ("response" in guard) return guard.response;
   const { supabase, user } = guard;
 

@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import QuizPage from "@/components/study/QuizPage";
 
-export default async function QuizPageRoute({ searchParams }: { searchParams: Promise<{ book?: string }> }) {
-  return <QuizPage bookId={(await searchParams).book} />;
+export default function QuizPageRoute() {
+  return <Suspense><QuizPage /></Suspense>;
 }

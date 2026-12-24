@@ -1,0 +1,56 @@
+"use client";
+
+import { useCallback } from "react";
+import { forgetStudyState, putStudyState, useStudyReady, useStudyState } from "@/lib/study/store";
+import { playQuiz, quizAnswered, quizScore, type QuizMode, type SavedQuiz } from "./useQuiz";
+
+/** One line in the list of quizzes. The questions and answers are kept separately, so the list stays quick. */
+export type Session = {
+  id: string;
+  title: string;
+  /** Missing for quizzes from an uploaded question paper. */
+  bookId?: string;
+  range?: { from: number; to: number };
+  mode: QuizMode;
+  total: number;
+  answered: number;
+  done: boolean;
+  score: number;
+  /** When it was finished, or last worked on. Null when that wasn't recorded. */
+  at: string | null;
+};
+const NONE: Session[] = [];
+const keyOf = (id: string) => `quizSession:${id}`;
+const summary = (quiz: SavedQuiz) => ({ mode: quiz.mode ?? "full", total: quiz.questions.length, answered: quizAnswered(quiz), done: quiz.submitted, score: quiz.submitted ? quizScore(quiz) : 0 });
+
+/** Every finished quiz, plus uploaded papers still in progress. Newest first. */
+export function useSessions() {
+  const [sessions, setSessions] = useStudyState<Session[]>("global", "quizSessions", NONE);
+  const ready = useStudyReady("global", "quizSessions");
+  const record = useCallback((quiz: SavedQuiz, from: { title: string; bookId?: string }, old = false): string => {
+    const id = crypto.randomUUID();
+    putStudyState("global", keyOf(id), { ...quiz, closed: false, sessionId: id });
+    const entry: Session = { id, ...from, ...(quiz.range ? { range: quiz.range } : {}), ...summary(quiz), at: old ? null : new Date().toISOString() };
+    setSessions((prev) => (old ? [...prev, entry] : [entry, ...prev]));
+    return id;
+  }, [setSessions]);
+  const remove = useCallback((id: string) => {
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    void forgetStudyState("global", keyOf(id));
+  }, [setSessions]);
+  return { sessions, ready, record, remove };
+}
+
+/** One quiz from the list, to continue or look back at. */
+export function useSession(id: string) {
+  const [quiz, setQuiz] = useStudyState<SavedQuiz | null>("global", keyOf(id), null);
+  const ready = useStudyReady("global", keyOf(id));
+  const [sessions, setSessions] = useStudyState<Session[]>("global", "quizSessions", NONE);
+  const update = (next: SavedQuiz) => {
+    setQuiz(next);
+    // Moving between questions doesn't change the list.
+    if (next.answers !== quiz?.answers || next.submitted !== quiz?.submitted)
+      setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, ...summary(next), at: new Date().toISOString() } : s)));
+  };
+  return { ready, quiz, session: sessions.find((s) => s.id === id) ?? null, play: quiz && playQuiz(quiz, update, (done) => done), update };
+}

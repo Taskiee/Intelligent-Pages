@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (pages.reduce((n: number, p: { text: string }) => n + p.text.length, 0) < 200)
     return NextResponse.json({ error: "These pages don't have enough text for a quiz yet. Read a little further.", code: "too_short" }, { status: 422 });
 
-  const guard = await guardAi("quiz", bookId);
+  const guard = await guardAi("quiz", bookId ?? undefined);
   if ("response" in guard) return guard.response;
 
   const conceptsOnly = mode === "concepts";
