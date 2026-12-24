@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -8,18 +8,26 @@ export default function LoginPage() {
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Resolved lazily inside handlers (not at render time) — `window` isn't
-  // defined during Next's server-side prerender of this client component.
-  function getSiteUrl() {
-    return process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
-  }
+  // Sign-in has to finish on the address it started from, so this is never a
+  // fixed setting: previews and the live site would send people to each other.
+  const returnTo = () => `${window.location.origin}/auth/callback`;
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("error")) return;
+    setStatus("error");
+    setErrorMsg("That sign-in didn't finish. Links work once, and only in the browser that asked for them. Request a new one.");
+  }, []);
 
   async function handleGoogleSignIn() {
     const supabase = createClient();
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${getSiteUrl()}/auth/callback` },
+      options: { redirectTo: returnTo() },
     });
+    if (error) {
+      setStatus("error");
+      setErrorMsg(error.message);
+    }
   }
 
   async function handleMagicLink(e: React.FormEvent) {
@@ -29,7 +37,7 @@ export default function LoginPage() {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${getSiteUrl()}/auth/callback` },
+      options: { emailRedirectTo: returnTo() },
     });
     if (error) {
       setStatus("error");

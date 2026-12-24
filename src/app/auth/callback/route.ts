@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/library";
+  // Only paths on this site, so a crafted link can't send people elsewhere.
+  const wanted = searchParams.get("next") ?? "";
+  const next = /^\/(?![/\\])/.test(wanted) ? wanted : "/library";
 
   if (code) {
     const supabase = await createClient();
