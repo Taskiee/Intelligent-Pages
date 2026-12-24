@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock } from "lucide-react";
 import { useWorkspace } from "@/components/shell/Workspace";
+import { useCoverVersions } from "@/hooks/useCovers";
 import { useNotices } from "@/hooks/useNotices";
 import { BookDocument } from "@/lib/document/book";
 import { FORMAT_LABELS, type ExtractionMethod } from "@/lib/document/model";
@@ -14,7 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import { fileSize } from "@/lib/when";
-import { uploadBook, type Checked } from "./uploadBook";
+import { COVER_VERSION, uploadBook, type Checked } from "./uploadBook";
 
 const STEPS = ["Uploading document", "Reading document structure", "Extracting text", "Preparing the voice"] as const;
 /** How much of the bar each step fills. */
@@ -27,6 +28,7 @@ export default function Processing({ checked, method, onDone }: Props) {
   const router = useRouter();
   const { refresh } = useWorkspace();
   const { notify } = useNotices();
+  const [, setCovers] = useCoverVersions();
   const [step, setStep] = useState(0);
   const [part, setPart] = useState(0);
   const [detail, setDetail] = useState<Record<number, string>>({});
@@ -59,6 +61,7 @@ export default function Processing({ checked, method, onDone }: Props) {
       const saved = await uploadBook(checked, (f) => at(0, f), controller.signal);
       if (!live()) return;
       setBook(saved);
+      setCovers((prev) => ({ ...prev, [saved.id]: COVER_VERSION }));
       localStorage.setItem(`extraction-mode:${saved.id}`, method);
 
       at(1, 0);

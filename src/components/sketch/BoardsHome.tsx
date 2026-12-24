@@ -80,10 +80,10 @@ function Picture({ board, className }: { board: BoardMeta; className: string }) 
 
 function OpenBoard({ board }: { board: BoardMeta }) {
   return (
-    <article className="card flex gap-5 p-4">
+    <article className="card flex items-start gap-5 p-4">
       <Picture board={board} className="h-[116px] w-[150px] shrink-0 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col"><h3 className="line-clamp-2 break-words text-[17px] font-semibold leading-snug">{board.title}</h3><p className="mt-1 text-sm text-muted">Edited {ago(board.updatedAt)}</p>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2"><Status board={board} /><Link href={`/sketch/board/${board.id}`} aria-label={`Continue ${board.title}`} className="btn border-transparent bg-raised hover:bg-line">{board.thumb ? "Continue" : "Open"}</Link></div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><Status board={board} /><Link href={`/sketch/board/${board.id}`} aria-label={`Continue ${board.title}`} className="btn border-transparent bg-raised hover:bg-line">{board.thumb ? "Continue" : "Open"}</Link></div>
       </div>
     </article>
   );

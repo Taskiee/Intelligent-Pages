@@ -8,6 +8,7 @@ import { useWorkspace } from "@/components/shell/Workspace";
 import Dialog from "@/components/ui/Dialog";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import { FORMAT_LABELS } from "@/lib/document/model";
+import { percentRead } from "@/lib/progress";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import { ago } from "@/lib/when";
@@ -17,24 +18,24 @@ const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
 /** Large card for picking up where you left off. */
 export function ContinueCard({ book }: { book: Book }) {
-  const { percent } = useWorkspace();
-  const pct = percent(book.id);
+  const { openedAt } = useWorkspace();
+  const pct = percentRead(book.last_page, book.page_count);
   return (
-    <article className="card flex gap-5 p-5">
+    <article className="card flex items-start gap-5 p-5">
       <Cover book={book} className="h-[150px] w-[106px] shrink-0 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <h3 className="line-clamp-2 break-words text-[17px] font-semibold leading-snug">{book.title}</h3>
+        <h3 title={book.title} className="line-clamp-2 break-words text-[17px] font-semibold leading-snug">{book.title}</h3>
         <p className="mt-1.5 text-sm tabular-nums text-muted">Page {book.last_page} of {book.page_count}</p>
-        <div className="mt-3 flex flex-wrap justify-between gap-x-3 text-xs text-muted"><span>{pct}% read</span><span>Opened {ago(book.updated_at)}</span></div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
-        <Link href={`/book/${book.id}`} aria-label={`Continue ${book.title}`} className="btn mt-auto self-start border-transparent bg-raised hover:bg-line">Continue</Link>
+        <div className="mt-3 flex flex-wrap justify-between gap-x-3 text-xs text-muted"><span>{pct}% read</span><span>Opened {ago(openedAt(book))}</span></div>
+        <div role="progressbar" aria-label={`${pct}% read`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 shrink-0 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
+        <Link href={`/book/${book.id}`} aria-label={`Continue ${book.title}`} className="btn mt-4 self-start border-transparent bg-raised hover:bg-line">Continue</Link>
       </div>
     </article>
   );
 }
 
 export function BookCard({ book }: { book: Book }) {
-  const { isFavorite, toggleFavorite, rename, remove } = useWorkspace();
+  const { openedAt, isFavorite, toggleFavorite, rename, remove } = useWorkspace();
   const router = useRouter();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const [title, setTitle] = useState(book.title);
@@ -45,9 +46,9 @@ export function BookCard({ book }: { book: Book }) {
     <li className="card relative p-3.5">
       <Link href={`/book/${book.id}`} className="block rounded-md">
         <Cover book={book} wide className="aspect-[16/10] w-full rounded-md" />
-        <h3 className="mt-3.5 truncate font-semibold">{book.title}</h3>
+        <h3 title={book.title} className="mt-3.5 truncate font-semibold">{book.title}</h3>
         <p className="mt-1.5 text-sm text-muted">{FORMAT_LABELS[book.format] ?? "PDF"}, {pages(book.page_count)}</p>
-        <p className="mt-1 text-sm text-muted">Opened {ago(book.updated_at)}</p>
+        <p className="mt-1 text-sm text-muted">Opened {ago(openedAt(book))}</p>
       </Link>
       <button onClick={() => toggleFavorite(book.id)} aria-pressed={favorite} aria-label={favorite ? `Remove ${book.title} from favorites` : `Add ${book.title} to favorites`} className={cn(round, "absolute right-5 top-5")}>
         <Heart size={18} fill={favorite ? "currentColor" : "none"} />

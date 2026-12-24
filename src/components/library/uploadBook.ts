@@ -1,6 +1,7 @@
 "use client";
 
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
+import { titleFromFile } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/client";
 import { FORMAT_BY_EXTENSION, fetchDocText, openDocument } from "@/lib/document/book";
 import type { BookFormat } from "@/lib/document/model";
@@ -42,12 +43,46 @@ export async function checkFile(file: File): Promise<Checked> {
   return { file, format, pageCount, cover };
 }
 
+/** Shrinks page one to cover size. A nearly empty page is zoomed to its words, so the cover isn't a blank sheet. */
+function zoomToContent(source: HTMLCanvasElement): HTMLCanvasElement {
+  const { width: w, height: h } = source;
+  const { data } = source.getContext("2d")!.getImageData(0, 0, w, h);
+  let [x0, y0, x1, y1, ink, looked] = [w, h, 0, 0, 0, 0];
+  for (let y = 0; y < h; y += 3)
+    for (let x = 0; x < w; x += 3) {
+      const i = (y * w + x) * 4;
+      looked++;
+      if (data[i] > 215 && data[i + 1] > 215 && data[i + 2] > 215) continue;
+      ink++;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  let crop = { x: 0, y: 0, w, h };
+  if (ink && ink / looked < 0.02) {
+    const cw = Math.min(w, Math.max(w * 0.4, (x1 - x0) * 1.25));
+    const ch = Math.min(h, cw * (h / w));
+    if (y1 - y0 < ch) crop = { x: Math.max(0, Math.min(w - cw, (x0 + x1) / 2 - cw / 2)), y: Math.max(0, Math.min(h - ch, y0 - ch * 0.12)), w: cw, h: ch };
+  }
+  const out = document.createElement("canvas");
+  out.width = 420;
+  out.height = Math.round((420 * crop.h) / crop.w);
+  const g = out.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** Raise this when covers are drawn differently, and older ones are redrawn once. */
+export const COVER_VERSION = 2;
+
 /** A small picture of page one, kept with the book so the library needs no extra downloads. */
 export async function makeCover(pdf: PDFDocumentProxy): Promise<string | null> {
   try {
     const { renderPdfPage } = await import("@/lib/document/pdf");
     const page = await pdf.getPage(1);
-    const canvas = await renderPdfPage(pdf, 1, 420 / page.getViewport({ scale: 1 }).width);
+    const canvas = zoomToContent(await renderPdfPage(pdf, 1, 1000 / page.getViewport({ scale: 1 }).width));
     const url = canvas.toDataURL("image/jpeg", 0.72);
     return url.length < 120_000 ? url : canvas.toDataURL("image/jpeg", 0.4);
   } catch {
@@ -73,7 +108,7 @@ export async function uploadBook({ file, format, pageCount, cover }: Checked, on
     }
     const { data, error } = await supabase
       .from("books")
-      .insert({ user_id: user.id, title: file.name.replace(/\.[^.]+$/, ""), storage_path: path, page_count: count, format, thumbnail_url: cover })
+      .insert({ user_id: user.id, title: titleFromFile(file.name), storage_path: path, page_count: count, format, thumbnail_url: cover })
       .select("*")
       .single();
     if (error) throw new Error(/format/.test(error.message) ? "The database needs updating: run supabase/migrations/0003_voice_book_reader.sql." : `The book couldn't be saved: ${error.message}`);

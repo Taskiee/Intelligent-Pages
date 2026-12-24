@@ -17,11 +17,10 @@ import { toast } from "@/components/ui/Toasts";
 import { useBook, usePage } from "@/hooks/useBook";
 import { useNarration } from "@/hooks/useNarration";
 import { bookBoardId, useBoards } from "@/hooks/useBoards";
+import { useOpened } from "@/hooks/useOpened";
 import { useNotes } from "@/hooks/useNotes";
-import { makeCover } from "@/components/library/uploadBook";
 import { readPrefs } from "@/lib/narration/prefs";
 import { pageToText, type ExtractionMethod } from "@/lib/document/model";
-import { useStudyState } from "@/lib/study/store";
 import { createClient } from "@/lib/supabase/client";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
@@ -33,9 +32,6 @@ type Tool = "notes" | "timer" | "tasks" | "quiz" | "cards";
 const TOOLS: { id: Tool; label: string }[] = [
   { id: "notes", label: "Notes" }, { id: "timer", label: "Timer" }, { id: "tasks", label: "Tasks" }, { id: "quiz", label: "Quiz" }, { id: "cards", label: "Cards" },
 ];
-const NO_PAGES: number[] = [];
-/** A page counts as read after this long, so flicking past doesn't count. */
-const READ_AFTER_MS = 4000;
 
 export default function ReaderShell({ book, startPage, startFocus }: { book: Book; startPage?: number; startFocus?: boolean }) {
   const { doc, outline, error, retry } = useBook(book);
@@ -45,7 +41,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const pageState = usePage(doc, pageNumber, method);
   const narration = useNarration(doc, pageState.page, method, setPageNumber);
   const notes = useNotes(book.id, book.user_id);
-  const [pagesRead, setPagesRead] = useStudyState<number[]>(book.id, "pagesRead", NO_PAGES);
+  const [, setOpened] = useOpened();
 
   const [focus, setFocus] = useState(!!startFocus);
   const [tool, setTool] = useState<Tool | null>("notes");
@@ -67,35 +63,19 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
     localStorage.setItem(`extraction-mode:${book.id}`, m);
   }
 
-  // Books added before covers existed get one the first time they're opened.
-  useEffect(() => {
-    if (!doc?.pdf || book.thumbnail_url) return;
-    void makeCover(doc.pdf).then(async (cover) => {
-      if (cover) await createClient().from("books").update({ thumbnail_url: cover }).eq("id", book.id);
-    });
-  }, [doc, book.id, book.thumbnail_url]);
   const { put: putBoard } = useBoards();
   const onSketchSaved = useCallback((thumb: string | null) => putBoard(bookBoardId(book.id), { thumb, updatedAt: new Date().toISOString() }, { title: `${book.title} sketch`, bookId: book.id }), [putBoard, book.id, book.title]);
   const getDoc = useCallback(async () => doc!, [doc]);
 
-  // Remember the place, and which pages have actually been read.
+  // Remember the place.
   useEffect(() => {
     if (!doc) return;
     const id = setTimeout(() => void createClient().from("books").update({ last_page: pageNumber }).eq("id", book.id).then(({ error: e }) => e && console.warn("[reader] place not saved:", e.message)), 600);
     return () => clearTimeout(id);
   }, [doc, pageNumber, book.id]);
-  const pageReady = !!pageState.page;
   useEffect(() => {
-    if (!pageReady) return;
-    const id = setTimeout(() => setPagesRead((prev) => (prev.includes(pageNumber) ? prev : [...prev, pageNumber].sort((a, b) => a - b))), READ_AFTER_MS);
-    return () => clearTimeout(id);
-  }, [pageReady, pageNumber, setPagesRead]);
-  useEffect(() => {
-    if (!pagesRead.length) return;
-    void createClient().from("reading_progress")
-      .upsert({ book_id: book.id, user_id: book.user_id, pages_completed: pagesRead.length, percentage: Math.min(100, Math.round((pagesRead.length / pageCount) * 10000) / 100) }, { onConflict: "book_id" })
-      .then(({ error: e }) => e && console.warn("[reader] progress not saved:", e.message));
-  }, [pagesRead, pageCount, book.id, book.user_id]);
+    if (doc) setOpened((prev) => ({ ...prev, [book.id]: new Date().toISOString() }));
+  }, [doc, book.id, setOpened]);
 
   // Space plays and pauses, except where it means something else.
   const toggle = narration.toggle;

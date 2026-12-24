@@ -3,10 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "@/components/ui/Toasts";
+import { useCovers } from "@/hooks/useCovers";
+import { useOpened } from "@/hooks/useOpened";
 import { bookBoardId, type BoardMeta } from "@/hooks/useBoards";
 import { createClient } from "@/lib/supabase/client";
 import { useStudyState } from "@/lib/study/store";
-import type { Book, ReadingProgress } from "@/lib/types/database.types";
+import type { Book } from "@/lib/types/database.types";
 
 export type Person = { id: string; name: string; email: string; initials: string };
 type Workspace = {
@@ -14,7 +16,8 @@ type Workspace = {
   /** Most recently opened first. */
   books: Book[];
   failed: boolean;
-  percent: (bookId: string) => number;
+  /** When a book was last opened. Renaming it doesn't count. */
+  openedAt: (book: Book) => string;
   isFavorite: (bookId: string) => boolean;
   toggleFavorite: (bookId: string) => void;
   rename: (book: Book, title: string) => Promise<void>;
@@ -31,11 +34,11 @@ export function useWorkspace(): Workspace {
   return value;
 }
 
-type Props = { person: Person; initialBooks: Book[]; initialProgress: ReadingProgress[]; initialFailed: boolean; children: React.ReactNode };
+type Props = { person: Person; initialBooks: Book[]; initialFailed: boolean; children: React.ReactNode };
 
-export default function WorkspaceProvider({ person, initialBooks, initialProgress, initialFailed, children }: Props) {
-  const [books, setBooks] = useState(initialBooks);
-  const [progress, setProgress] = useState(initialProgress);
+export default function WorkspaceProvider({ person, initialBooks, initialFailed, children }: Props) {
+  const [rows, setRows] = useState(initialBooks);
+  const [opened] = useOpened();
   const [failed, setFailed] = useState(initialFailed);
   const [favorites, setFavorites] = useStudyState<string[]>("global", "favorites", NONE);
   const [, setBoards] = useStudyState<BoardMeta[]>("global", "boards", NO_BOARDS);
@@ -43,20 +46,22 @@ export default function WorkspaceProvider({ person, initialBooks, initialProgres
 
   const refresh = useCallback(async () => {
     const supabase = createClient();
-    const [b, p] = await Promise.all([
-      supabase.from("books").select("*").order("updated_at", { ascending: false }),
-      supabase.from("reading_progress").select("*"),
-    ]);
-    setFailed(!!b.error);
-    if (b.data) setBooks(b.data);
-    if (p.data) setProgress(p.data);
+    const { data, error } = await supabase.from("books").select("*").order("updated_at", { ascending: false });
+    setFailed(!!error);
+    if (data) setRows(data);
   }, []);
   // The shell stays mounted between pages, so it re-reads after a visit to the reader.
   useEffect(() => void refresh(), [pathname, refresh]);
 
+  const books = useMemo(() => {
+    const at = (b: Book) => Date.parse(opened[b.id] ?? b.updated_at);
+    return [...rows].sort((a, b) => at(b) - at(a));
+  }, [rows, opened]);
+  useCovers(rows, refresh);
+
   const value = useMemo<Workspace>(() => ({
     person, books, failed, refresh,
-    percent: (id) => Math.min(100, Math.round(Number(progress.find((p) => p.book_id === id)?.percentage ?? 0))),
+    openedAt: (book) => opened[book.id] ?? book.updated_at,
     isFavorite: (id) => favorites.includes(id),
     toggleFavorite: (id) => setFavorites((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
     rename: async (book, title) => {
@@ -71,11 +76,11 @@ export default function WorkspaceProvider({ person, initialBooks, initialProgres
       // Row first: if this fails nothing is lost. Notes, pages and cards go with it.
       const { error } = await supabase.from("books").delete().eq("id", book.id);
       if (error) return toast(`“${book.title}” couldn't be deleted. Try again.`);
-      setBooks((prev) => prev.filter((b) => b.id !== book.id));
+      setRows((prev) => prev.filter((b) => b.id !== book.id));
       setBoards((prev) => prev.filter((b) => b.id !== bookBoardId(book.id)));
       await supabase.storage.from("books").remove([book.storage_path]);
     },
-  }), [person, books, failed, refresh, progress, favorites, setFavorites, setBoards]);
+  }), [person, books, failed, refresh, opened, favorites, setFavorites, setBoards]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
