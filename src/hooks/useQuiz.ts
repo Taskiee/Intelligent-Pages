@@ -23,6 +23,8 @@ export type SavedQuiz = {
   answers: Record<string, number>;
   at: number;
   submitted: boolean;
+  /** Put away for now. It can be opened again until a new one is made. */
+  closed?: boolean;
   conceptsSaved?: boolean;
   provider?: string;
 };
@@ -83,8 +85,10 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
     unanswered: quiz ? quiz.questions.filter((q) => quiz.answers[q.id] === undefined).length : 0,
     clearError: () => setError(null),
     goTo: (n: number) => quiz && setQuiz({ ...quiz, at: Math.max(0, Math.min(quiz.questions.length - 1, n)) }),
-    restart: () => quiz && setQuiz({ ...quiz, mode, answers: {}, at: 0, submitted: false }),
-    discard: () => setQuiz(null),
+    restart: () => quiz && setQuiz({ ...quiz, mode, answers: {}, at: 0, submitted: false, closed: false }),
+    close: () => quiz && setQuiz({ ...quiz, closed: true }),
+    /** Opens it again. The answer choice can still change if nothing has been answered. */
+    reopen: () => quiz && setQuiz({ ...quiz, closed: false, mode: Object.keys(quiz.answers).length ? quiz.mode : mode }),
     saveConcepts: () => quiz?.concepts && add({ kind: "concepts", title: quiz.concepts.title, ...quiz.range, points: quiz.concepts.points }) && setQuiz({ ...quiz, conceptsSaved: true }),
   };
 }

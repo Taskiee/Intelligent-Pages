@@ -40,6 +40,10 @@ export function QuizLeft({ q }: { q: Quiz }) {
   );
 }
 
+export function CloseQuiz({ q }: { q: Quiz }) {
+  return <button className="btn shrink-0" onClick={q.close}><X size={16} />Close quiz</button>;
+}
+
 export function QuizStart({ q }: { q: Quiz }) {
   if (q.busy) return <p role="status">Writing questions from {pageSpan(q.range)}. This can take up to a minute.</p>;
   if (q.error)
@@ -53,12 +57,24 @@ export function QuizStart({ q }: { q: Quiz }) {
         </div>
       </div>
     );
+  const saved = q.quiz;
+  const answered = saved ? saved.questions.length - q.unanswered : 0;
   return (
     <>
+      {saved && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+          <div>
+            <p className="font-medium">{saved.submitted ? "Your last quiz" : "You have a quiz open"}</p>
+            <p className="mt-0.5 text-sm text-muted">{saved.submitted ? `${q.score} of ${saved.questions.length} right` : `${answered} of ${saved.questions.length} answered`}, {pageSpan(saved.range)}{answered > 0 && `, ${MODES[saved.mode ?? "full"].name}`}</p>
+          </div>
+          <button className="btn" onClick={q.reopen}>{saved.submitted ? "See results" : "Continue quiz"}</button>
+        </div>
+      )}
       <p>Five questions on what you&apos;ve just read, {pageSpan(q.range)}.</p>
       <p className="mt-1 text-sm text-muted">Any you miss are saved as a revision card.</p>
       <div className="mt-5"><ModePicker q={q} /></div>
-      <button className="btn btn-primary mt-5" onClick={() => q.make()}>Make a quiz</button>
+      <button className="btn btn-primary mt-5" onClick={() => q.make()}>{saved ? "Make a new quiz" : "Make a quiz"}</button>
+      {saved && !saved.submitted && <p className="mt-2 text-sm text-muted">This replaces the quiz you have open.</p>}
     </>
   );
 }
@@ -116,7 +132,7 @@ export function QuizResults({ q, onGo }: { q: Quiz; onGo: (page: number) => void
   const total = quiz.questions.length;
   return (
     <div>
-      <h2 className="text-2xl font-semibold tracking-tight">{q.score} of {total} right</h2>
+      <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-semibold tracking-tight">{q.score} of {total} right</h2><CloseQuiz q={q} /></div>
       <p className="mt-1 text-muted">{q.score === total ? `You know ${pageSpan(quiz.range)} well.` : "The ones you missed are saved in Cards."}</p>
       <div className="mt-5"><ModePicker q={q} /></div>
       <div className="mt-4 flex flex-wrap gap-2">

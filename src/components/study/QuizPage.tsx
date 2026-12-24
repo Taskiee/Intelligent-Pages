@@ -10,7 +10,7 @@ import { useQuiz } from "@/hooks/useQuiz";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import { pageSpan } from "@/lib/when";
-import { MODES, QuizForward, QuizLeft, QuizOptions, QuizResults, QuizStart } from "./QuizParts";
+import { CloseQuiz, MODES, QuizForward, QuizLeft, QuizOptions, QuizResults, QuizStart } from "./QuizParts";
 
 export default function QuizPage({ bookId }: { bookId?: string }) {
   const book = useChosenBook(bookId);
@@ -22,7 +22,7 @@ function QuizFor({ book }: { book: Book }) {
   const router = useRouter();
   const q = useQuiz(book, book.last_page, useLazyDoc(book));
   const { cards } = useCards(book.id);
-  const active = q.quiz && !q.quiz.submitted && !q.busy && !q.error ? q.quiz : null;
+  const active = q.quiz && !q.quiz.closed && !q.quiz.submitted && !q.busy && !q.error ? q.quiz : null;
   const openPage = (p: number) => router.push(`/book/${book.id}?page=${p}`);
   return (
     <Page wide title="Test your understanding" intro={active ? `From ${pageSpan(active.range)} of ${book.title}` : "Short quizzes on the pages you've just read."} action={<BookPicker book={book} path="/quiz" />}>
@@ -30,7 +30,7 @@ function QuizFor({ book }: { book: Book }) {
         <div className="min-w-0">
           {active ? (
             <>
-              <div className="flex justify-between text-sm text-muted"><span>Question {q.at + 1} of {active.questions.length}</span><span>{active.questions.length - q.unanswered} answered</span></div>
+              <div className="flex items-center justify-between gap-3 text-sm text-muted"><span>Question {q.at + 1} of {active.questions.length}, {active.questions.length - q.unanswered} answered</span><CloseQuiz q={q} /></div>
               <div className="mt-2.5 flex gap-2">
                 {active.questions.map((x, i) => <button key={x.id} aria-label={`Question ${i + 1}${active.answers[x.id] === undefined ? "" : ", answered"}`} aria-current={i === q.at || undefined} onClick={() => q.goTo(i)} className="flex-1 py-1.5"><span className={cn("block h-1.5 rounded-full", i === q.at ? "bg-accent" : active.answers[x.id] !== undefined ? "bg-muted" : "bg-raised")} /></button>)}
               </div>
@@ -46,7 +46,7 @@ function QuizFor({ book }: { book: Book }) {
             </>
           ) : (
             <div className="card p-5 sm:p-8">
-              {q.quiz?.submitted && !q.busy && !q.error ? <QuizResults q={q} onGo={openPage} /> : q.ready ? <QuizStart q={q} /> : <p className="text-muted">Opening your last quiz</p>}
+              {q.quiz?.submitted && !q.quiz.closed && !q.busy && !q.error ? <QuizResults q={q} onGo={openPage} /> : q.ready ? <QuizStart q={q} /> : <p className="text-muted">Opening your last quiz</p>}
             </div>
           )}
         </div>
@@ -59,10 +59,9 @@ function QuizFor({ book }: { book: Book }) {
             {active && <div className="flex justify-between"><dt className="text-muted">Answers</dt><dd>{MODES[active.mode ?? "full"].name}</dd></div>}
             <div className="flex justify-between"><dt className="text-muted">Cards</dt><dd className="tabular-nums">{cards.length}</dd></div>
           </dl>
-          {q.quiz && !q.busy && (
+          {q.quiz && !q.quiz.closed && !q.busy && (
             <div className="mt-5 space-y-1 border-t border-line pt-3">
               <button className="btn btn-quiet w-full justify-start" onClick={q.restart}><RotateCcw size={16} />Start over</button>
-              {active && <button className="btn btn-quiet w-full justify-start text-muted" onClick={q.discard}>Discard and make a new one</button>}
             </div>
           )}
         </aside>
