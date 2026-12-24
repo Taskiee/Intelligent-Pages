@@ -82,8 +82,8 @@ export default function TextPanel(props: Props) {
           </div>
         </div>
       )}
-      <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto">
-        <div className={cn("mx-auto px-6 py-6 font-serif leading-[1.7]", roomy ? "max-w-[44rem] text-lg sm:px-10" : "max-w-[42rem] text-[17px]")}>
+      <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto [container-type:inline-size]">
+        <div className={cn("py-6 font-serif leading-[1.7]", roomy ? "px-[clamp(1.25rem,5cqw,5rem)] text-lg" : "mx-auto max-w-[42rem] px-6 text-[17px]")}>
           {progress && (
             <div role="status" className="font-sans text-sm">
               <p className="font-medium">

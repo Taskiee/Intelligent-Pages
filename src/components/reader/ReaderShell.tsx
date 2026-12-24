@@ -44,7 +44,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const [, setOpened] = useOpened();
 
   const [focus, setFocus] = useState(!!startFocus);
-  const [tool, setTool] = useState<Tool | null>("notes");
+  const [tool, setTool] = useState<Tool | null>(startFocus ? null : "notes");
   const [sketch, setSketch] = useState(false);
   const [sketchInsert, setSketchInsert] = useState<SketchInsert | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -140,15 +140,15 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
       {!doc ? (
         <div role="status" className="flex flex-1 items-center justify-center gap-2 text-muted"><BookOpen size={20} />Opening your book</div>
       ) : focus ? (
-        <main className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <main className={cn("flex min-h-0 flex-1", !sketch && !tool ? "flex-col-reverse" : "flex-col md:flex-row")}>
           <div className={cn("min-h-0 min-w-0 flex-1", sketch && "md:max-w-[42%]", (sketch || tool) && "max-md:max-h-[45%]")}>{text}</div>
           {sketch ? (
             <div className="min-h-0 min-w-0 flex-1 border-line max-md:border-t md:border-l"><SketchBoard boardId={bookBoardId(book.id)} insert={sketchInsert} onSaved={onSketchSaved} onClose={() => setSketch(false)} /></div>
           ) : (
-            <div className={cn("flex min-h-0 flex-col border-line bg-panel max-md:border-t md:w-[380px] md:border-l", tool ? "max-md:flex-1" : "md:w-auto")}>
-              <div role="tablist" aria-label="Study tools" className="flex shrink-0 border-b border-line bg-raised p-1">
+            <div className={cn("flex min-h-0 flex-col border-line bg-panel", tool ? "max-md:flex-1 max-md:border-t md:w-[380px] md:border-l" : "shrink-0")}>
+              <div role="tablist" aria-label="Study tools" className={cn("flex shrink-0 border-b border-line bg-raised p-1", !tool && "sm:justify-center")}>
                 {TOOLS.map((t) => (
-                  <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)} className={cn("min-h-9 flex-1 rounded px-2 text-sm font-medium", tool === t.id ? "bg-panel text-ink " : "text-muted hover:text-ink")}>{t.label}</button>
+                  <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)} className={cn("min-h-9 flex-1 rounded px-2 text-sm font-medium", !tool && "sm:max-w-28", tool === t.id ? "bg-panel text-ink " : "text-muted hover:text-ink")}>{t.label}</button>
                 ))}
                 {tool && <button className="btn btn-quiet btn-icon" onClick={() => setTool(null)} aria-label="Hide study tools"><PanelRightClose size={17} /></button>}
               </div>

@@ -1,27 +1,31 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { Page } from "@/components/shell/AppShell";
 import { useWorkspace } from "@/components/shell/Workspace";
 import { secondsLeft } from "@/lib/study/rules";
 import { cn } from "@/lib/utils";
+import FocusBookDialog from "./FocusBookDialog";
 import { TaskForm, TaskList, TaskStatus, useTaskBoard } from "./TasksPanel";
 import TimersPanel from "./TimersPanel";
 
 export default function FocusPage({ tab }: { tab: "tasks" | "timers" }) {
   const { books } = useWorkspace();
-  const book = books[0];
+  const [choosing, setChoosing] = useState(false);
   return (
     <Page
+      wide
       title={tab === "tasks" ? "Today's tasks" : "Timers"}
       intro={tab === "tasks" ? "Break your reading into steps you can finish." : "Work in short stretches, then take a break."}
-      action={book && <Link href={`/book/${book.id}?focus=1`} className="btn btn-primary min-h-11"><BookOpen size={17} />Start focused reading</Link>}
+      action={books.length > 0 && <button className="btn btn-primary min-h-11" onClick={() => setChoosing(true)}><BookOpen size={17} />Start focused reading</button>}
     >
       <nav aria-label="Focus tools" className="mb-6 inline-flex rounded-lg border border-line bg-panel p-1">
         {(["tasks", "timers"] as const).map((t) => <Link key={t} href={t === "tasks" ? "/focus" : "/focus?tab=timers"} aria-current={tab === t ? "page" : undefined} className={cn("rounded-md px-4 py-1.5 text-[15px]", tab === t ? "bg-raised font-medium" : "text-muted hover:text-ink")}>{t === "tasks" ? "Tasks" : "Timers"}</Link>)}
       </nav>
       {tab === "timers" ? <section className="card max-w-2xl p-2"><TimersPanel /></section> : <Tasks />}
+      {choosing && <FocusBookDialog onClose={() => setChoosing(false)} />}
     </Page>
   );
 }

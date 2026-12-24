@@ -59,7 +59,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/library" className="flex items-center gap-3 rounded font-semibold"><BookOpen size={20} />Voice Book Reader</Link>
         <button className="btn btn-quiet btn-icon md:hidden" onClick={() => setDrawer(false)} aria-label="Close menu"><X size={19} /></button>
       </div>
-      <nav aria-label="Main" className="mt-7 min-h-0 flex-1 space-y-1 overflow-y-auto">
+      <nav aria-label="Main" className="-mx-1 mt-6 min-h-0 flex-1 space-y-1 overflow-y-auto p-1">
         {items.map(({ href, label, icon: Icon }) => {
           const on = pathname === href;
           return (
