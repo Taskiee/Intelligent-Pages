@@ -5,27 +5,11 @@ import { toast } from "@/components/ui/Toasts";
 import type { BookDocument, LoadedPage } from "@/lib/document/book";
 import type { ExtractionMethod } from "@/lib/document/model";
 import { kokoro, pcmToWav, type EngineDevice, type LoadState, type VoiceId } from "@/lib/narration/kokoro";
-import { NarrationPlayer, SPEEDS, type PlayerSnapshot } from "@/lib/narration/player";
+import { NarrationPlayer, type PlayerSnapshot } from "@/lib/narration/player";
+import { readPrefs, savePrefs } from "@/lib/narration/prefs";
 import { pageUtterances } from "@/lib/narration/text";
 
 const IDLE: PlayerSnapshot = { status: "stopped", buffering: false, page: 0, index: 0, current: null, voice: "af_heart", speed: 1, error: null };
-const PREFS = "vbr:narration";
-type Prefs = { voice: VoiceId; speed: number; device: EngineDevice };
-
-function readPrefs(): Prefs {
-  const fallback: Prefs = { voice: "af_heart", speed: 1, device: "wasm" };
-  try {
-    const p = { ...fallback, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") } as Prefs;
-    return {
-      voice: p.voice === "am_echo" ? "am_echo" : "af_heart",
-      speed: (SPEEDS as readonly number[]).includes(p.speed) ? p.speed : 1,
-      device: p.device === "webgpu" && "gpu" in navigator ? "webgpu" : "wasm",
-    };
-  } catch {
-    return fallback;
-  }
-}
-
 export function useNarration(doc: BookDocument | null, page: LoadedPage | null, method: ExtractionMethod, onPage: (n: number) => void) {
   const [player, setPlayer] = useState<NarrationPlayer | null>(null);
   const [load, setLoad] = useState<LoadState>({ phase: "idle", loaded: 0, total: 0, pace: null });
@@ -66,7 +50,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
   // Some graphics chips can't run the voice. Go back to the one that works everywhere.
   useEffect(() => {
     if (load.phase !== "error" || device !== "webgpu") return;
-    localStorage.setItem(PREFS, JSON.stringify({ ...readPrefs(), device: "wasm" }));
+    savePrefs({ device: "wasm" });
     kokoro().setDevice("wasm");
     setDeviceState("wasm");
     toast("The faster voice doesn't work on this device, so the standard one is back. Press Play to carry on.", 8000);
@@ -79,7 +63,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
   const snap = useSyncExternalStore(player?.subscribe ?? noop, player?.getSnapshot ?? idle, idle);
 
   const controls = useMemo(() => {
-    const remember = (patch: Partial<Prefs>) => localStorage.setItem(PREFS, JSON.stringify({ ...readPrefs(), ...patch }));
+    const remember = savePrefs;
     // Phones only allow sound started by a tap, and the first clip takes a while
     // to generate. Playing silence inside the tap keeps permission for later.
     const unlock = () => {

@@ -26,6 +26,10 @@ Every format and extraction method is converted to one **Structured Document Mod
 | AI services and fallback | `src/lib/ai/providers.ts` |
 | Limits (timers, tasks, cards, quiz range) | `src/lib/study/rules.ts` |
 | Synced study data | `src/lib/study/store.ts` |
+| Sidebar, top bar, library data | `src/components/shell` |
+| Library, upload, processing | `src/components/library` |
+| Whiteboards and templates | `src/components/sketch`, `src/hooks/useBoards.ts` |
+| Colours and type | `src/app/globals.css`, `tailwind.config.ts` |
 
 ## Good to know
 

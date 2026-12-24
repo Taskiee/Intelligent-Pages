@@ -32,3 +32,18 @@ export async function writeClip(voice: string, text: string, blob: Blob, seconds
     // Out of space. Narration carries on without the saved copy.
   }
 }
+
+export async function clipCount(): Promise<number> {
+  try {
+    return (await (await caches.open(NAME)).keys()).length;
+  } catch {
+    return 0;
+  }
+}
+export async function clearClips() {
+  try {
+    await caches.delete(NAME);
+  } catch {
+    // Nothing was stored.
+  }
+}

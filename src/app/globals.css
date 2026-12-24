@@ -1,40 +1,42 @@
-@import "@fontsource-variable/literata/index.css";
-@import "@fontsource-variable/literata/wght-italic.css";
-@import "@fontsource-variable/instrument-sans/index.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/source-serif-4/index.css";
+@import "@fontsource-variable/source-serif-4/wght-italic.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* A reading room: slate walls, lit paper, and one highlighter. The highlighter
-   colour means "this is being read aloud" and is used for nothing else. */
+/* Black, white and grey, so the page and the words stand out. The one colour
+   that matters is the highlighter: it means "this is being read aloud". */
 :root {
   color-scheme: light;
-  --canvas: 229 235 240;
+  --canvas: 250 250 250;
   --panel: 255 255 255;
-  --raised: 243 246 249;
-  --line: 203 213 222;
-  --ink: 22 33 43;
-  --muted: 82 98 113;
-  --accent: 28 91 143;
-  --on-accent: 255 255 255;
-  --mark: 255 211 77;
-  --danger: 176 42 42;
-  --good: 28 112 82;
+  --raised: 241 241 241;
+  --line: 224 224 224;
+  --ink: 10 10 10;
+  --muted: 102 102 102;
+  --accent: 23 23 23;
+  --on-accent: 250 250 250;
+  --mark: 255 205 60;
+  --danger: 185 28 28;
+  --good: 4 120 87;
+  --run: 29 78 216;
 }
 .dark {
   color-scheme: dark;
-  --canvas: 19 27 35;
-  --panel: 27 37 48;
-  --raised: 37 50 64;
-  --line: 52 68 84;
-  --ink: 232 237 241;
-  --muted: 160 176 190;
-  --accent: 132 189 234;
-  --on-accent: 14 26 38;
-  --mark: 244 192 78;
-  --danger: 244 143 133;
-  --good: 126 209 172;
+  --canvas: 9 9 9;
+  --panel: 23 23 23;
+  --raised: 38 38 38;
+  --line: 46 46 46;
+  --ink: 250 250 250;
+  --muted: 163 163 163;
+  --accent: 232 232 232;
+  --on-accent: 23 23 23;
+  --mark: 250 196 40;
+  --danger: 252 129 129;
+  --good: 52 211 153;
+  --run: 96 146 255;
 }
 
 body {
@@ -54,7 +56,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel px-3 text-sm font-medium text-ink transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-panel px-3.5 text-sm font-medium text-ink transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-45;
   }
   .btn-primary {
     @apply border-transparent bg-accent text-on-accent hover:bg-accent/85;
@@ -63,16 +65,22 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     @apply border-transparent bg-transparent hover:bg-raised;
   }
   .btn-on {
-    @apply border-accent bg-accent/15 text-ink;
+    @apply border-transparent bg-raised text-ink;
   }
   .btn-icon {
-    @apply w-9 px-0;
+    @apply w-10 px-0;
   }
   .field {
-    @apply min-h-9 rounded-md border border-line bg-panel px-2.5 text-sm text-ink placeholder:text-muted;
+    @apply min-h-10 rounded-lg border border-line bg-panel px-3 text-sm text-ink placeholder:text-muted;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-panel;
+  }
+  .link {
+    @apply font-medium text-ink underline decoration-muted/60 underline-offset-4 hover:decoration-ink;
   }
   .note {
-    @apply rounded-md border border-line bg-raised px-3 py-2 text-sm text-ink;
+    @apply rounded-lg border border-line bg-raised px-3.5 py-2.5 text-sm text-ink;
   }
 }
 
@@ -114,6 +122,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .notes-editor .selectedCell { background: rgb(var(--accent) / 0.18); }
 .notes-editor .is-empty:first-child::before { content: attr(data-placeholder); color: rgb(var(--muted)); float: left; height: 0; pointer-events: none; }
 
+.notes-editor blockquote { border-left: 4px solid rgb(var(--ink)); background: rgb(var(--raised)); border-radius: 4px; padding: 0.8em 1.1em; margin: 0.8em 0; }
+.notes-editor blockquote p:last-child { margin: 0; }
+
+/* The board has its own toolbar, so the library's is hidden. Its style panel opens on request. */
+.sketch .App-toolbar-container, .sketch .App-toolbar, .sketch .layer-ui__wrapper__top-right, .sketch .layer-ui__wrapper__footer, .sketch .App-bottom-bar, .sketch .main-menu-trigger, .sketch .mobile-misc-tools-container, .sketch .HintViewer, .sketch .App-welcome-screen { display: none !important; }
+.sketch[data-style="closed"] .selected-shape-actions, .sketch[data-style="closed"] .App-menu__left, .sketch[data-style="closed"] .App-mobile-menu, .sketch[data-style="closed"] .compact-shape-actions { display: none !important; }
 .sketch .excalidraw { --color-primary: rgb(var(--accent)); }
 
 @keyframes finished {

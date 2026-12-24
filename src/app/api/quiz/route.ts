@@ -12,7 +12,7 @@ Questions must test understanding, not copying: rephrase ideas, ask what follows
 
 Concepts are the ideas most worth remembering, each a complete point of at most 25 words.`;
 
-const QUESTIONS = `"questions": 6 items of {"prompt": string, "options": [4 strings], "correctIndex": 0-3, "explanation": string, "page": number the answer comes from}`;
+const QUESTIONS = `"questions": 5 items of {"prompt": string, "options": [4 strings], "correctIndex": 0-3, "explanation": string, "page": number the answer comes from}`;
 const CONCEPTS = `"concepts": {"title": short topic name, "points": 5 to 8 strings}`;
 
 export async function POST(req: Request) {

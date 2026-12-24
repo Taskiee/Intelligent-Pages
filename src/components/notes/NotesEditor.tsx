@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
-import { Bold, Highlighter, Italic, List, ListOrdered, Palette, Redo2, Table2, Underline, Undo2 } from "lucide-react";
+import { Bold, Highlighter, Italic, List, ListOrdered, Palette, Redo2, Table2, TextQuote, Underline, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const FONTS = ["Times New Roman", "Arial", "Calibri"];
@@ -55,7 +55,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     editor,
     selector: ({ editor: e }) => ({
       bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"),
-      bullets: e.isActive("bulletList"), numbers: e.isActive("orderedList"), table: e.isActive("table"),
+      bullets: e.isActive("bulletList"), numbers: e.isActive("orderedList"), table: e.isActive("table"), quote: e.isActive("blockquote"),
       block: e.isActive("heading", { level: 1 }) ? "1" : e.isActive("heading", { level: 2 }) ? "2" : "p",
       font: FONTS.find((f) => String(e.getAttributes("textStyle").fontFamily ?? "").replace(/"/g, "").startsWith(f)) ?? "",
       ink: (e.getAttributes("textStyle").color as string) ?? "", mark: (e.getAttributes("highlight").color as string) ?? "",
@@ -81,6 +81,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Swatches label="Highlight" icon={<Highlighter size={16} />} options={MARKS} value={s.mark} onPick={(c) => (c ? run().setHighlight({ color: c }).run() : run().unsetHighlight().run())} />
       {tool("Bulleted list", <List size={16} />, s.bullets, () => run().toggleBulletList().run())}
       {tool("Numbered list", <ListOrdered size={16} />, s.numbers, () => run().toggleOrderedList().run())}
+      {tool("Quote", <TextQuote size={16} />, s.quote, () => run().toggleBlockquote().run())}
       {tool("Insert table", <Table2 size={16} />, null, () => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
       {tool("Undo", <Undo2 size={16} />, null, () => run().undo().run(), !s.undo)}
       {tool("Redo", <Redo2 size={16} />, null, () => run().redo().run(), !s.redo)}

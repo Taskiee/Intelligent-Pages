@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import StudyClock from "@/components/study/StudyClock";
 import StudyOwner from "@/components/study/StudyOwner";
 import Toasts from "@/components/ui/Toasts";
 
@@ -8,6 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <StudyOwner userId={user?.id ?? null}>
       {children}
+      <StudyClock />
       <Toasts />
     </StudyOwner>
   );

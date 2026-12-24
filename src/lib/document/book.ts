@@ -54,8 +54,9 @@ export class BookDocument {
     if (flow) this.outline = flow.outline;
   }
 
-  static async open(book: Book, supabase: Supabase): Promise<BookDocument> {
-    const { data, error } = await supabase.storage.from("books").download(book.storage_path);
+  /** `file` skips the download when the book was uploaded a moment ago. */
+  static async open(book: Book, supabase: Supabase, file?: Blob): Promise<BookDocument> {
+    const { data, error } = file ? { data: file, error: null } : await supabase.storage.from("books").download(book.storage_path);
     if (error || !data) throw new Error("The book file couldn't be downloaded. Check your connection and try again.");
     const { pdf, flow, pageCount } = await openDocument(book.format ?? "pdf", data, () => fetchDocText(book.storage_path));
     return new BookDocument(book, pdf, flow, pageCount, supabase);

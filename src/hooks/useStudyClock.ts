@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { toast } from "@/components/ui/Toasts";
 import { settle, type StudyTask, type StudyTimer } from "@/lib/study/rules";
 import { useStudyState } from "@/lib/study/store";
 
@@ -23,7 +22,7 @@ export function useNow(active: boolean) {
 }
 
 /** Finishes timers and tasks on time, even while their panel is closed. */
-export function useStudyClock() {
+export function useStudyClock(notify: (text: string) => void) {
   const [timers, setTimers] = useTimers();
   const [tasks, setTasks] = useTasks();
   const latest = useRef({ timers, tasks });
@@ -33,13 +32,13 @@ export function useStudyClock() {
     if (!running) return;
     const check = () => {
       const now = Date.now();
-      latest.current.timers.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => toast(`Your ${t.duration / 60}-minute timer has finished.`, 8000));
-      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => toast(`Time's up for “${t.title}”. Marked as done.`, 8000));
+      latest.current.timers.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Your ${t.duration / 60}-minute timer has finished.`));
+      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Time's up for “${t.title}”. Marked as done.`));
       setTimers((prev) => settle(prev, now));
       setTasks((prev) => settle(prev, now));
     };
     check();
     const id = setInterval(check, 250);
     return () => clearInterval(id);
-  }, [running, setTimers, setTasks]);
+  }, [running, setTimers, setTasks, notify]);
 }

@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, Focus, MessageCircle, NotebookPen, PanelRightClose, Shapes } from "lucide-react";
 import AssistantPanel, { type ExplainRequest } from "@/components/assistant/AssistantPanel";
 import NotesPanel from "@/components/notes/NotesPanel";
 import PlayerBar from "@/components/player/PlayerBar";
+import SketchBoard from "@/components/sketch/lazy";
 import type { SketchInsert } from "@/components/sketch/SketchBoard";
 import CardsPanel from "@/components/study/CardsPanel";
 import QuizPanel from "@/components/study/QuizPanel";
@@ -16,8 +16,10 @@ import ThemeToggle from "@/components/ui/ThemeToggle";
 import { toast } from "@/components/ui/Toasts";
 import { useBook, usePage } from "@/hooks/useBook";
 import { useNarration } from "@/hooks/useNarration";
+import { bookBoardId, useBoards } from "@/hooks/useBoards";
 import { useNotes } from "@/hooks/useNotes";
-import { useStudyClock } from "@/hooks/useStudyClock";
+import { makeCover } from "@/components/library/uploadBook";
+import { readPrefs } from "@/lib/narration/prefs";
 import { pageToText, type ExtractionMethod } from "@/lib/document/model";
 import { useStudyState } from "@/lib/study/store";
 import { createClient } from "@/lib/supabase/client";
@@ -27,12 +29,6 @@ import ContentsMenu from "./ContentsMenu";
 import OriginalPanel from "./OriginalPanel";
 import TextPanel from "./TextPanel";
 
-const SketchBoard = dynamic(() => {
-  // Read by the board as it loads, so its fonts come from this site.
-  (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH = "/excalidraw/";
-  return import("@/components/sketch/SketchBoard");
-}, { ssr: false, loading: () => <p className="p-4 text-sm text-muted">Opening the sketch board</p> });
-
 type Tool = "notes" | "timer" | "tasks" | "quiz" | "cards";
 const TOOLS: { id: Tool; label: string }[] = [
   { id: "notes", label: "Notes" }, { id: "timer", label: "Timer" }, { id: "tasks", label: "Tasks" }, { id: "quiz", label: "Quiz" }, { id: "cards", label: "Cards" },
@@ -41,18 +37,17 @@ const NO_PAGES: number[] = [];
 /** A page counts as read after this long, so flicking past doesn't count. */
 const READ_AFTER_MS = 4000;
 
-export default function ReaderShell({ book }: { book: Book }) {
+export default function ReaderShell({ book, startPage, startFocus }: { book: Book; startPage?: number; startFocus?: boolean }) {
   const { doc, outline, error, retry } = useBook(book);
   const pageCount = doc?.pageCount ?? book.page_count;
-  const [pageNumber, setPageNumber] = useState(() => Math.min(Math.max(1, book.last_page || 1), book.page_count));
+  const [pageNumber, setPageNumber] = useState(() => Math.min(Math.max(1, startPage || book.last_page || 1), book.page_count));
   const [method, setMethod] = useState<ExtractionMethod>("standard");
   const pageState = usePage(doc, pageNumber, method);
   const narration = useNarration(doc, pageState.page, method, setPageNumber);
   const notes = useNotes(book.id, book.user_id);
   const [pagesRead, setPagesRead] = useStudyState<number[]>(book.id, "pagesRead", NO_PAGES);
-  useStudyClock();
 
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(!!startFocus);
   const [tool, setTool] = useState<Tool | null>("notes");
   const [sketch, setSketch] = useState(false);
   const [sketchInsert, setSketchInsert] = useState<SketchInsert | null>(null);
@@ -64,12 +59,24 @@ export default function ReaderShell({ book }: { book: Book }) {
   const go = useCallback((n: number) => setPageNumber(Math.min(Math.max(1, n), pageCount)), [pageCount]);
 
   useEffect(() => {
-    if (localStorage.getItem(`extraction-mode:${book.id}`) === "gemini") setMethod("gemini");
+    const chosen = localStorage.getItem(`extraction-mode:${book.id}`) ?? readPrefs().method;
+    if (chosen === "gemini") setMethod("gemini");
   }, [book.id]);
   function chooseMethod(m: ExtractionMethod) {
     setMethod(m);
     localStorage.setItem(`extraction-mode:${book.id}`, m);
   }
+
+  // Books added before covers existed get one the first time they're opened.
+  useEffect(() => {
+    if (!doc?.pdf || book.thumbnail_url) return;
+    void makeCover(doc.pdf).then(async (cover) => {
+      if (cover) await createClient().from("books").update({ thumbnail_url: cover }).eq("id", book.id);
+    });
+  }, [doc, book.id, book.thumbnail_url]);
+  const { put: putBoard } = useBoards();
+  const onSketchSaved = useCallback((thumb: string | null) => putBoard(bookBoardId(book.id), { thumb, updatedAt: new Date().toISOString() }, { title: `${book.title} sketch`, bookId: book.id }), [putBoard, book.id, book.title]);
+  const getDoc = useCallback(async () => doc!, [doc]);
 
   // Remember the place, and which pages have actually been read.
   useEffect(() => {
@@ -156,12 +163,12 @@ export default function ReaderShell({ book }: { book: Book }) {
         <main className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className={cn("min-h-0 min-w-0 flex-1", sketch && "md:max-w-[42%]", (sketch || tool) && "max-md:max-h-[45%]")}>{text}</div>
           {sketch ? (
-            <div className="min-h-0 min-w-0 flex-1 border-line max-md:border-t md:border-l"><SketchBoard bookId={book.id} insert={sketchInsert} onClose={() => setSketch(false)} /></div>
+            <div className="min-h-0 min-w-0 flex-1 border-line max-md:border-t md:border-l"><SketchBoard boardId={bookBoardId(book.id)} insert={sketchInsert} onSaved={onSketchSaved} onClose={() => setSketch(false)} /></div>
           ) : (
             <div className={cn("flex min-h-0 flex-col border-line bg-panel max-md:border-t md:w-[380px] md:border-l", tool ? "max-md:flex-1" : "md:w-auto")}>
               <div role="tablist" aria-label="Study tools" className="flex shrink-0 border-b border-line bg-raised p-1">
                 {TOOLS.map((t) => (
-                  <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)} className={cn("min-h-9 flex-1 rounded px-2 text-sm font-medium", tool === t.id ? "bg-panel text-ink shadow-sm" : "text-muted hover:text-ink")}>{t.label}</button>
+                  <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)} className={cn("min-h-9 flex-1 rounded px-2 text-sm font-medium", tool === t.id ? "bg-panel text-ink " : "text-muted hover:text-ink")}>{t.label}</button>
                 ))}
                 {tool && <button className="btn btn-quiet btn-icon" onClick={() => setTool(null)} aria-label="Hide study tools"><PanelRightClose size={17} /></button>}
               </div>
@@ -171,7 +178,7 @@ export default function ReaderShell({ book }: { book: Book }) {
                   {tool === "timer" && <TimersPanel />}
                   {tool === "tasks" && <TasksPanel />}
                   {tool === "quiz" && <QuizPanel doc={doc} pageNumber={pageNumber} onGo={go} />}
-                  {tool === "cards" && <CardsPanel doc={doc} pageNumber={pageNumber} onGo={go} />}
+                  {tool === "cards" && <CardsPanel book={book} getDoc={getDoc} pageNumber={pageNumber} onGo={go} />}
                 </div>
               )}
             </div>
@@ -180,7 +187,7 @@ export default function ReaderShell({ book }: { book: Book }) {
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
           <div role="tablist" aria-label="View" className="flex shrink-0 border-b border-line bg-raised p-1 md:hidden">
-            {(["page", "text"] as const).map((v) => <button key={v} role="tab" aria-selected={narrowView === v} onClick={() => setNarrowView(v)} className={cn("min-h-9 flex-1 rounded text-sm font-medium", narrowView === v ? "bg-panel shadow-sm" : "text-muted")}>{v === "page" ? "Original page" : "Text"}</button>)}
+            {(["page", "text"] as const).map((v) => <button key={v} role="tab" aria-selected={narrowView === v} onClick={() => setNarrowView(v)} className={cn("min-h-9 flex-1 rounded text-sm font-medium", narrowView === v ? "bg-panel " : "text-muted")}>{v === "page" ? "Original page" : "Text"}</button>)}
           </div>
           <div className="grid min-h-0 flex-1 md:grid-cols-2">
             <div className={cn("min-h-0 min-w-0", narrowView !== "page" && "max-md:hidden")}>

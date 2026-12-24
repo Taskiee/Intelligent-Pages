@@ -116,13 +116,18 @@ class KokoroEngine implements SpeechEngine {
     return this.ready;
   }
 
+  /** The voice has been downloaded before, so starting it costs nothing. */
+  isDownloaded() {
+    try {
+      return localStorage.getItem(DOWNLOADED) === this.device;
+    } catch {
+      return false;
+    }
+  }
+
   /** Starts the voice early, but only if it is already on this device. */
   warm() {
-    try {
-      if (localStorage.getItem(DOWNLOADED) === this.device) void this.load().catch(() => {});
-    } catch {
-      // Storage is off. The voice starts on Play instead.
-    }
+    if (this.isDownloaded()) void this.load().catch(() => {});
   }
 
   async speak(text: string, voice: VoiceId) {

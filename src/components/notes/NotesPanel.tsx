@@ -46,16 +46,6 @@ export default function NotesPanel({ title, notes, floating, onClose }: { title:
     window.addEventListener("pointercancel", up);
   };
 
-  async function save(kind: "docx" | "txt") {
-    if (!notes.html) return toast("There's nothing in your notes to download yet.");
-    try {
-      const { exportNotesToDocx, exportNotesToTxt } = await import("@/lib/export/notes");
-      await (kind === "docx" ? exportNotesToDocx : exportNotesToTxt)(notes.html, title);
-    } catch {
-      toast("The download couldn't be made. Try again.");
-    }
-  }
-
   if (floating && !placed) return null;
   return (
     <div
@@ -68,8 +58,7 @@ export default function NotesPanel({ title, notes, floating, onClose }: { title:
       <div onPointerDown={floating ? drag("move") : undefined} className={cn("flex items-center gap-1 border-b border-line bg-raised py-1 pl-3 pr-1 text-sm", floating && "cursor-move touch-none select-none")}>
         <span className="font-semibold">Notes</span>
         <span role="status" className="ml-1.5 flex-1 text-muted">{STATUS[notes.status]}</span>
-        <button className="btn btn-quiet min-h-8 px-2" onClick={() => save("docx")} title="Download as Word"><Download size={15} />DOCX</button>
-        <button className="btn btn-quiet min-h-8 px-2" onClick={() => save("txt")} title="Download as text"><Download size={15} />TXT</button>
+        <NotesDownloads html={notes.html} title={title} compact />
         {onClose && <button className="btn btn-quiet h-8 min-h-8 w-8 px-0" onClick={onClose} aria-label="Close notes"><X size={17} /></button>}
       </div>
       {notes.status === "error" && <p role="alert" className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-sm text-danger">Your last change isn&apos;t saved.<button className="btn text-ink" onClick={notes.retrySave}>Save again</button></p>}
@@ -80,5 +69,25 @@ export default function NotesPanel({ title, notes, floating, onClose }: { title:
       </div>
       {floating && <div onPointerDown={drag("size")} aria-hidden className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize touch-none border-b-2 border-r-2 border-muted/60" style={{ borderBottomRightRadius: 9 }} />}
     </div>
+  );
+}
+
+export function NotesDownloads({ html, title, compact }: { html: string; title: string; compact?: boolean }) {
+  async function save(kind: "docx" | "txt") {
+    if (!html) return toast("There's nothing in your notes to download yet.");
+    try {
+      const { exportNotesToDocx, exportNotesToTxt } = await import("@/lib/export/notes");
+      await (kind === "docx" ? exportNotesToDocx : exportNotesToTxt)(html, title);
+    } catch {
+      toast("The download couldn't be made. Try again.");
+    }
+  }
+
+  const look = compact ? "btn btn-quiet min-h-8 px-2" : "btn";
+  return (
+    <>
+      <button className={look} onClick={() => save("docx")} title="Download as Word"><Download size={15} />{compact ? "DOCX" : "Download DOCX"}</button>
+      <button className={look} onClick={() => save("txt")} title="Download as text"><Download size={15} />{compact ? "TXT" : "Download TXT"}</button>
+    </>
   );
 }
