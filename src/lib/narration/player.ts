@@ -42,8 +42,11 @@ type Options = {
 };
 
 /** Clips kept ready ahead of the voice while playing, and before Play is pressed. */
-const AHEAD = 12;
-const AHEAD_IDLE = 2;
+const AHEAD = 30;
+const AHEAD_PAUSED = 40;
+const AHEAD_STOPPED = 6;
+/** After running dry on a slow device, clips to gather before carrying on. One longer pause beats a gap after every sentence. */
+const CUSHION = 4;
 /** Clips kept in memory for skipping back. */
 const KEEP = 80;
 /** Used only for clips that haven't been made yet. */
@@ -122,6 +125,8 @@ export class NarrationPlayer {
     if (this.snap.status !== "playing") return;
     this.o.audio.pause();
     this.set({ status: "paused", buffering: false });
+    // A pause is the best time to get ahead, so resuming is smooth.
+    void this.fill();
   }
 
   toggle() {
@@ -213,7 +218,7 @@ export class NarrationPlayer {
     this.set({ status: "error", buffering: false, error: message });
   }
 
-  private async playFrom(index: number, offset = 0, play = true) {
+  private async playFrom(index: number, offset = 0, play = true, ranDry = false) {
     this.halt();
     const turn = this.turn;
     if (!this.list.length) {
@@ -229,6 +234,8 @@ export class NarrationPlayer {
     let clip: Clip;
     try {
       clip = await this.make(index);
+      if (ranDry && !ready && (this.o.engine.pace?.() ?? Infinity) < this.snap.speed)
+        for (let i = index + 1; i < Math.min(this.list.length, index + CUSHION) && turn === this.turn; i++) await this.make(i);
     } catch (err) {
       if (turn === this.turn) this.fail(err instanceof Error ? err.message : "Narration failed.");
       return;
@@ -258,7 +265,7 @@ export class NarrationPlayer {
   private async step() {
     if (!this.loadedKey) return; // the silent clip that unlocks audio on phones
     if (this.snap.status !== "playing") return;
-    if (this.snap.index + 1 < this.list.length) return this.playFrom(this.snap.index + 1);
+    if (this.snap.index + 1 < this.list.length) return this.playFrom(this.snap.index + 1, 0, true, true);
     if (this.snap.page < this.o.pageCount) return this.nextPage(true);
     this.stop();
   }
@@ -274,7 +281,7 @@ export class NarrationPlayer {
       this.list = list;
       this.set({ page, index: 0 });
       this.o.onPage(page);
-      if (play) await this.playFrom(0);
+      if (play) await this.playFrom(0, 0, true, true);
     } catch {
       if (turn === this.turn) this.fail(`Page ${page} couldn't be read.`);
     }
@@ -318,7 +325,7 @@ export class NarrationPlayer {
     try {
       while (!this.disposed && (this.snap.status === "playing" || (this.snap.status !== "error" && this.o.engine.isReady()))) {
         const { index, page } = this.snap;
-        const ahead = this.snap.status === "playing" ? AHEAD : AHEAD_IDLE;
+        const ahead = this.snap.status === "playing" ? AHEAD : this.snap.status === "paused" ? AHEAD_PAUSED : AHEAD_STOPPED;
         let next = -1;
         for (let i = index; i < Math.min(this.list.length, index + 1 + ahead); i++)
           if (!this.clips.has(this.clipKey(i))) { next = i; break; }
@@ -327,7 +334,7 @@ export class NarrationPlayer {
           continue;
         }
         const spare = index + ahead - this.list.length + 1;
-        if (spare <= 0 || this.snap.status !== "playing" || page >= this.o.pageCount) break;
+        if (spare <= 0 || this.snap.status === "stopped" || page >= this.o.pageCount) break;
         if (this.upcoming?.page !== page + 1) this.upcoming = { page: page + 1, list: await this.o.loadPage(page + 1) };
         if (this.snap.page !== page) continue;
         const list = this.upcoming.list;

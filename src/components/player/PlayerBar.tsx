@@ -23,10 +23,11 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo }:
   }, []);
 
   const slow = n.load.pace !== null && n.load.pace < n.speed;
+  const canSwitch = hasGpu && n.device === "wasm";
   const status =
     n.status === "error" ? null
     : n.load.phase === "loading" ? (n.load.total > 1e6 ? `Downloading the voice, ${mb(n.load.loaded)} of ${mb(n.load.total)} MB. This happens once.` : "Preparing the voice")
-    : n.buffering && slow ? (n.speed > 1 ? `Preparing audio. This device can't keep up at ${n.speed}x, so try a slower speed.` : `Preparing audio. This device is slower than the voice, so expect short pauses.${hasGpu && n.device === "wasm" ? " Voice settings has a faster option." : ""}`)
+    : n.buffering && slow ? `Getting the next part ready. ${canSwitch ? "The faster voice should stop these waits." : n.speed > 1 ? `This device makes speech at about ${n.load.pace!.toFixed(1)}x, slower than ${n.speed}x playback.` : "Pausing for a minute lets it get ahead."}`
     : n.buffering ? "Preparing audio"
     : playing ? "Reading aloud" : n.status === "paused" ? "Paused" : "Ready to read this page";
 
@@ -37,7 +38,7 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo }:
           {n.status === "error" ? (
             <span className="flex flex-wrap items-center gap-2 text-danger">{n.error}<button className="btn text-ink" onClick={n.retry}>Try again</button></span>
           ) : (
-            <span className="line-clamp-2">{status}</span>
+            <span className="flex flex-wrap items-center gap-2">{status}{slow && canSwitch && n.load.phase === "ready" && <button className="btn text-ink" onClick={() => n.setDevice("webgpu")}>Use faster voice (326 MB)</button>}</span>
           )}
         </div>
         <div className="order-1 flex items-center justify-center gap-1.5 sm:order-2">

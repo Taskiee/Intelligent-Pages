@@ -29,7 +29,7 @@ Every format and extraction method is converted to one **Structured Document Mod
 
 ## Good to know
 
-- **Narration** runs on the reader's own device, so it costs nothing per use. The voice is a one-time 92 MB download from Hugging Face. Speed depends on the device: slow ones pause between sentences, and the player says so. "Voice settings" offers a faster option on devices with a supported graphics chip (326 MB).
+- **Narration** runs on the reader's own device, so it costs nothing per use. The voice is a one-time 92 MB download from Hugging Face. Speed depends on the device: slow ones wait now and then, and pausing lets them get ahead. The player offers a faster voice on devices with a supported graphics chip (326 MB).
 - **`Cross-Origin-*` headers** in `next.config.mjs` let Kokoro use several processor cores. Without them narration is several times slower.
 - **AI order** is Gemini, Groq, then xAI's Grok, using whichever keys are set. When one hits its limit or gives a bad answer, the next is tried. Google may use free-tier content to improve its products, so avoid confidential documents on a free key.
 - **Daily AI allowance** per account: 100 questions, 30 quizzes or cards, 200 Gemini pages. Change it in `use_ai_credit` (migration 0003).

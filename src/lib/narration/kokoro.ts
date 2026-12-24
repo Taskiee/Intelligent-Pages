@@ -17,6 +17,8 @@ export interface SpeechEngine {
   onLoad(listener: (s: LoadState) => void): () => void;
   /** True once the voice is running, so work can be done ahead at no download cost. */
   isReady(): boolean;
+  /** Seconds of speech made per second of work, once measured. */
+  pace?(): number | null;
 }
 
 const DOWNLOADED = "vbr:voice-on-device";
@@ -30,6 +32,7 @@ class KokoroEngine implements SpeechEngine {
   private listeners = new Set<(s: LoadState) => void>();
   private state: LoadState = { phase: "idle", loaded: 0, total: 0, pace: null };
   private device: EngineDevice = "wasm";
+  private made = 0;
 
   setDevice(device: EngineDevice) {
     if (device === this.device) return;
@@ -48,6 +51,10 @@ class KokoroEngine implements SpeechEngine {
     return this.state.phase === "ready";
   }
 
+  pace() {
+    return this.state.pace;
+  }
+
   private set(patch: Partial<LoadState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l(this.state));
@@ -56,6 +63,7 @@ class KokoroEngine implements SpeechEngine {
   private shutdown(reason: Error) {
     this.worker?.terminate();
     this.worker = null;
+    this.made = 0;
     this.ready = null;
     this.pending.forEach((p) => p.reject(reason));
     this.pending.clear();
@@ -85,6 +93,12 @@ class KokoroEngine implements SpeechEngine {
           }
           resolve();
         } else if (data.type === "audio") {
+          // Timed inside the worker, so waiting in line doesn't count. The first
+          // clip includes warming up, so it doesn't count either.
+          if (this.made++ > 0) {
+            const pace = data.pcm.length / data.rate / Math.max(0.001, data.ms / 1000);
+            this.set({ pace: this.state.pace === null ? pace : this.state.pace * 0.7 + pace * 0.3 });
+          }
           this.pending.get(data.id)?.resolve({ blob: pcmToWav(data.pcm, data.rate), seconds: data.pcm.length / data.rate });
           this.pending.delete(data.id);
         } else if (data.type === "error") {
@@ -116,13 +130,10 @@ class KokoroEngine implements SpeechEngine {
     if (saved) return saved;
     await this.load();
     const id = this.nextId++;
-    const started = performance.now();
     const clip = await new Promise<{ blob: Blob; seconds: number }>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.worker!.postMessage({ type: "speak", id, text, voice });
     });
-    const pace = clip.seconds / ((performance.now() - started) / 1000);
-    this.set({ pace: this.state.pace === null ? pace : this.state.pace * 0.7 + pace * 0.3 });
     void writeClip(voice, text, clip.blob, clip.seconds);
     return clip;
   }

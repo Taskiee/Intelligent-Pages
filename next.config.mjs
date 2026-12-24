@@ -13,12 +13,12 @@ const nextConfig = {
     return [
       {
         // Lets the voice engine use several processor cores, which makes
-        // narration several times faster. "credentialless" still allows
-        // Supabase and the voice download to load.
+        // narration several times faster. "require-corp" rather than
+        // "credentialless", because Safari only supports this one.
         source: "/:path*",
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "@/components/ui/Toasts";
 import type { BookDocument, LoadedPage } from "@/lib/document/book";
 import type { ExtractionMethod } from "@/lib/document/model";
 import { kokoro, pcmToWav, type EngineDevice, type LoadState, type VoiceId } from "@/lib/narration/kokoro";
@@ -62,6 +63,14 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
   useEffect(() => {
     if (load.phase === "ready") player?.prepare();
   }, [player, load.phase]);
+  // Some graphics chips can't run the voice. Go back to the one that works everywhere.
+  useEffect(() => {
+    if (load.phase !== "error" || device !== "webgpu") return;
+    localStorage.setItem(PREFS, JSON.stringify({ ...readPrefs(), device: "wasm" }));
+    kokoro().setDevice("wasm");
+    setDeviceState("wasm");
+    toast("The faster voice doesn't work on this device, so the standard one is back. Press Play to carry on.", 8000);
+  }, [load.phase, device]);
   useEffect(() => void player?.forgetUpcoming(), [player, method]);
   useEffect(() => {
     if (player && page) player.setPage(page.pageNumber, pageUtterances(page.pageNumber, page.elements));
@@ -94,6 +103,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
         player?.pause();
         kokoro().setDevice(d);
         setDeviceState(d);
+        void kokoro().load().catch(() => {}); // chosen on purpose, so start the download now
       },
     };
   }, [player]);

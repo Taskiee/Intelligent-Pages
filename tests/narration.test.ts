@@ -51,14 +51,14 @@ describe("spoken form", () => {
 
 describe("player", () => {
   const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
-  function setup(pages: Record<number, string[]>, opts: { fail?: Set<string>; ready?: boolean } = {}) {
+  function setup(pages: Record<number, string[]>, opts: { fail?: Set<string>; ready?: boolean; pace?: number } = {}) {
     const spoken: string[] = [];
     const moved: number[] = [];
     const audio: AudioLike & { playing: boolean } = { src: "", currentTime: 0, playbackRate: 1, playing: false, onended: null, onerror: null, play() { this.playing = true; return Promise.resolve(); }, pause() { this.playing = false; } };
     const toList = (p: number) => pageUtterances(p, pages[p].map((text, i) => ({ id: `p${p}_${i}`, type: "paragraph" as const, text })));
     const player = new NarrationPlayer({
       audio, pageCount: Object.keys(pages).length, voice: "af_heart", speed: 1, createUrl: () => `u${spoken.length}`, revokeUrl: () => {},
-      engine: { isReady: () => opts.ready ?? false, onLoad: () => () => {}, speak: async (text, voice) => { if (opts.fail?.has(text)) throw new Error("no"); spoken.push(`${voice}:${text}`); return { blob: new Blob(), seconds: 6 }; } },
+      engine: { isReady: () => opts.ready ?? false, pace: () => opts.pace ?? null, onLoad: () => () => {}, speak: async (text, voice) => { if (opts.fail?.has(text)) throw new Error("no"); spoken.push(`${voice}:${text}`); return { blob: new Blob(), seconds: 6 }; } },
       loadPage: async (p) => toList(p), onPage: (p) => moved.push(p),
     });
     player.setPage(1, toList(1));
@@ -104,6 +104,14 @@ describe("player", () => {
     await settle();
     expect(t.at().status).toBe("stopped");
     expect(t.spoken).toEqual(["af_heart:One.", "af_heart:Two.", "af_heart:Three."]);
+  });
+  it("gets well ahead while paused, into the next page", async () => {
+    const long = { 1: Array.from({ length: 30 }, (_, i) => `One ${i}.`), 2: Array.from({ length: 30 }, (_, i) => `Two ${i}.`) };
+    const t = setup(long, { ready: true });
+    t.player.play(); await settle(); t.player.pause();
+    for (let i = 0; i < 12; i++) await settle();
+    expect(t.at().status).toBe("paused");
+    expect(t.spoken.length).toBeGreaterThanOrEqual(40);
   });
   it("changes voice from the current sentence", async () => {
     const t = setup(three);

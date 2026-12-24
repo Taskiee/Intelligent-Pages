@@ -33,9 +33,10 @@ self.onmessage = async ({ data }) => {
       });
       self.postMessage({ type: "ready" });
     } else if (data.type === "speak") {
+      const started = performance.now();
       const audio = await tts.generate(data.text, { voice: data.voice, speed: 1 });
       const pcm = audio.audio;
-      self.postMessage({ type: "audio", id: data.id, pcm, rate: audio.sampling_rate }, [pcm.buffer]);
+      self.postMessage({ type: "audio", id: data.id, pcm, rate: audio.sampling_rate, ms: performance.now() - started }, [pcm.buffer]);
     }
   } catch (err) {
     self.postMessage({ type: "error", id: data.id, loading: data.type === "load", message: String((err && err.message) || err) });
