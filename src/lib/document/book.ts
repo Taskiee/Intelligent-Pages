@@ -14,6 +14,8 @@ export type LoadedPage = DocPage & {
   confidence?: number;
   /** Set when Gemini was asked for but standard extraction was used. */
   fallbackReason?: string;
+  /** The file's own text, shown while Gemini works on a better version. */
+  improving?: boolean;
   /** The page has no text of its own and OCR found none. */
   empty?: boolean;
 };
@@ -21,6 +23,13 @@ export type LoadedPage = DocPage & {
 export const FORMAT_BY_EXTENSION: Record<string, BookFormat> = { pdf: "pdf", doc: "doc", docx: "docx", epub: "epub" };
 /** Below this many characters a PDF page is treated as a scan. */
 const SCAN_CHARS = 20;
+
+/** After Gemini fails on a page, how long before it is asked again without being told to. */
+const REST_MS = 3 * 60_000;
+type Failure = { at: number; reason: string };
+// Shared by every open copy of a book, so the reader joins work that the upload screen started.
+const asking = new Map<string, Promise<LoadedPage>>();
+const failures = new Map<string, Failure>();
 
 /** Opens any supported file. Used for uploads (to count pages) and for reading. */
 export async function openDocument(format: BookFormat, file: Blob, docText?: () => Promise<string>): Promise<{ pdf?: PDFDocumentProxy; flow?: FlowBook; pageCount: number }> {
@@ -48,6 +57,11 @@ export class BookDocument {
   readonly pageCount: number;
   outline: OutlineItem[] = [];
   private cache = new Map<string, Promise<LoadedPage>>();
+  private native = new Map<number, Promise<{ elements: DocElement[]; charCount: number }>>();
+  /** Gemini's finished pages. Null means none is saved. */
+  private gemini = new Map<number, Promise<LoadedPage | null>>();
+  /** Pages already shown with the file's own text. They stay that way until `adopt`, so nothing changes mid-sentence. */
+  private held = new Map<number, LoadedPage>();
 
   private constructor(readonly book: Book, readonly pdf: PDFDocumentProxy | undefined, readonly flow: FlowBook | undefined, pageCount: number, private supabase: Supabase) {
     this.pageCount = pageCount;
@@ -73,13 +87,14 @@ export class BookDocument {
 
   page(n: number, method: ExtractionMethod, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
     if (this.flow) return Promise.resolve(this.flow.pages[n - 1] ?? { pageNumber: n, elements: [], source: "native" });
+    if (method === "gemini") return this.best(n, onProgress);
     const key = `${method}:${n}`;
     let job = this.cache.get(key);
     if (!job) {
-      job = this.read(n, method, onProgress);
+      job = this.read(n, onProgress);
       this.cache.set(key, job);
-      // Failures and fallbacks are retried next time instead of being remembered.
-      job.then((p) => p.fallbackReason && this.cache.delete(key), () => this.cache.delete(key));
+      // Failures are retried next time instead of being remembered.
+      job.catch(() => this.cache.delete(key));
     }
     return job;
   }
@@ -87,34 +102,114 @@ export class BookDocument {
   /** Reads the page again from the original file, replacing the saved copy. */
   forget(n: number, method: ExtractionMethod) {
     this.cache.delete(`${method}:${n}`);
+    this.held.delete(n);
+    failures.delete(this.key(n));
   }
 
-  private async read(n: number, method: ExtractionMethod, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
+  private key = (n: number) => `${this.book.id}:${n}`;
+
+  /** The best version available now. Only a scan, which has no text of its own, waits for Gemini. */
+  private async best(n: number, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
+    const held = this.held.get(n);
+    if (held) return held;
     onProgress?.({ stage: "reading", fraction: 0 });
+    const saved = await this.savedGemini(n);
+    if (saved) return saved;
+    if (!(await this.isScan(n))) {
+      const page = { ...(await this.page(n, "standard")), improving: true };
+      this.held.set(n, page);
+      return page;
+    }
+    onProgress?.({ stage: "gemini", fraction: 0 });
+    try {
+      return await this.upgrade(n);
+    } catch (err) {
+      return { ...(await this.page(n, "standard", onProgress)), fallbackReason: (err as Error).message };
+    }
+  }
+
+  /** Gemini's version of a page, asking for it if there isn't one. A page it just failed on is left alone for a while. */
+  async upgrade(n: number): Promise<LoadedPage> {
+    const saved = await this.savedGemini(n);
+    if (saved) return saved;
+    const key = this.key(n);
+    const failed = failures.get(key);
+    if (failed && Date.now() - failed.at < REST_MS) throw new Error(failed.reason);
+    let job = asking.get(key);
+    if (!job) {
+      job = this.askGemini(n)
+        .then(
+          (elements): LoadedPage => {
+            this.store(n, "gemini", "gemini", elements);
+            // It's answering again, so pages it missed are worth another try.
+            Array.from(failures.keys()).filter((k) => k.startsWith(`${this.book.id}:`)).forEach((k) => failures.delete(k));
+            return { pageNumber: n, elements, source: "gemini", empty: !elements.length };
+          },
+          (err) => {
+            const reason = err instanceof Error ? err.message : "Gemini couldn't read this page.";
+            failures.set(key, { at: Date.now(), reason });
+            throw new Error(reason);
+          }
+        )
+        .finally(() => asking.delete(key));
+      asking.set(key, job);
+    }
+    const page = await job;
+    this.gemini.set(n, Promise.resolve(page));
+    return page;
+  }
+
+  /** Lets a page change from the file's own text to Gemini's version. */
+  adopt(n: number) {
+    this.held.delete(n);
+  }
+
+  /** False while Gemini is struggling, so reading ahead doesn't spend the daily allowance on failures. */
+  geminiIsWell() {
+    return !Array.from(failures).some(([k, f]) => k.startsWith(`${this.book.id}:`) && Date.now() - f.at < REST_MS);
+  }
+
+  private savedGemini(n: number): Promise<LoadedPage | null> {
+    let job = this.gemini.get(n);
+    if (!job) {
+      job = this.saved(n, "gemini").catch(() => null);
+      this.gemini.set(n, job);
+    }
+    return job;
+  }
+
+  private async saved(n: number, method: ExtractionMethod): Promise<LoadedPage | null> {
     const { data: row } = await this.supabase.from("page_text").select("elements, source").eq("book_id", this.book.id).eq("page_number", n).eq("method", method).maybeSingle();
     // Native text is re-read from the file: it is instant, and picks up reader improvements.
-    if (row?.elements?.length && row.source !== "native") return { pageNumber: n, elements: row.elements, source: row.source };
+    return row?.elements?.length && row.source !== "native" ? { pageNumber: n, elements: row.elements, source: row.source } : null;
+  }
 
-    if (method === "gemini") {
-      onProgress?.({ stage: "gemini", fraction: 0 });
-      try {
-        const elements = await this.askGemini(n);
-        this.store(n, "gemini", "gemini", elements);
-        return { pageNumber: n, elements, source: "gemini", empty: !elements.length };
-      } catch (err) {
-        const standard = await this.page(n, "standard", onProgress);
-        return { ...standard, fallbackReason: err instanceof Error ? err.message : "Gemini couldn't read this page." };
-      }
+  private nativeText(n: number) {
+    let job = this.native.get(n);
+    if (!job) {
+      job = import("./pdf").then(({ readPdfPage }) => readPdfPage(this.pdf!, n));
+      this.native.set(n, job);
+      job.catch(() => this.native.delete(n));
     }
+    return job;
+  }
 
-    const { readPdfPage, renderPdfPage } = await import("./pdf");
-    const { elements, charCount } = await readPdfPage(this.pdf!, n);
+  /** True when the page is a picture of text, with no text of its own. */
+  async isScan(n: number): Promise<boolean> {
+    return !!this.pdf && (await this.nativeText(n)).charCount < SCAN_CHARS;
+  }
+
+  private async read(n: number, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
+    onProgress?.({ stage: "reading", fraction: 0 });
+    const { elements, charCount } = await this.nativeText(n);
     if (charCount >= SCAN_CHARS) {
       this.store(n, "standard", "native", elements);
       return { pageNumber: n, elements, source: "native" };
     }
+    const saved = await this.saved(n, "standard");
+    if (saved) return saved;
     onProgress?.({ stage: "ocr", fraction: 0 });
-    const { ocrPage } = await import("./ocr");
+    const [{ ocrPage }, { renderPdfPage }] = await Promise.all([import("./ocr"), import("./pdf")]);
     const width = (await this.pdf!.getPage(n)).getViewport({ scale: 1 }).width;
     const result = await ocrPage(await renderPdfPage(this.pdf!, n, Math.min(4, 1800 / width)), n, (fraction) => onProgress?.({ stage: "ocr", fraction }));
     if (result.elements.length) this.store(n, "standard", "ocr", result.elements);
@@ -129,7 +224,7 @@ export class BookDocument {
       body: JSON.stringify({ bookId: this.book.id, pageNumber: n, image: await pageToJpeg(this.pdf!, n) }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error ?? "Gemini couldn't read this page.");
+    if (!res.ok) throw new Error((data.code !== "failed" && data.error) || "Gemini is busy and couldn't read this page just now.");
     return data.elements;
   }
 

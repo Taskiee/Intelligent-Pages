@@ -72,7 +72,7 @@ export default function UploadDialog({ first, onClose, onContinue }: Props) {
         <fieldset className="mt-5">
           <legend className="text-sm font-medium">How to read the text</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {([["standard", "Standard", "Best for most files. Scans are read on your device."], ["gemini", "Gemini AI", "Better for scans and complex layouts. Uses your daily AI allowance."]] as const).map(([id, label, hint]) => (
+            {([["standard", "Standard", "Best for most files. Scans are read on your device."], ["gemini", "Gemini AI", "Better for scans and complex layouts. Works in the background while you read, and uses your daily AI allowance."]] as const).map(([id, label, hint]) => (
               <label key={id} className={cn("flex cursor-pointer gap-2.5 rounded-lg border p-3", method === id ? "border-accent bg-raised" : "border-line hover:bg-raised/50")}>
                 <input type="radio" name="method" className="mt-1 accent-current" checked={method === id} onChange={() => setMethod(id)} />
                 <span className="text-sm"><span className="font-medium">{label}</span><span className="mt-0.5 block text-muted">{hint}</span></span>

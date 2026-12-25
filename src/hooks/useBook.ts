@@ -36,7 +36,16 @@ export function useBook(book: Book) {
   return { doc, outline, error, retry: () => setAttempt((a) => a + 1) };
 }
 
-export type PageState = { page: LoadedPage | null; progress: PageProgress | null; error: string | null };
+export type PageState = {
+  page: LoadedPage | null;
+  progress: PageProgress | null;
+  error: string | null;
+  /** Gemini's version, ready to replace the file's own text. */
+  better?: LoadedPage | null;
+};
+/** Stay on a page this long before Gemini is asked for it, so flipping through a book costs nothing. */
+const SETTLE_MS = 700;
+const READ_AHEAD = 2;
 
 export function usePage(doc: BookDocument | null, pageNumber: number, method: ExtractionMethod) {
   const [state, setState] = useState<PageState & { for: string }>({ page: null, progress: null, error: null, for: "" });
@@ -46,15 +55,43 @@ export function usePage(doc: BookDocument | null, pageNumber: number, method: Ex
   useEffect(() => {
     if (!doc) return;
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setState({ page: null, progress: { stage: "reading", fraction: 0 }, error: null, for: wanted });
+
+    /** Gemini's version of this page, then the next ones, all while you read. */
+    const improve = async (page: LoadedPage) => {
+      if (page.improving) {
+        try {
+          const better = await doc.upgrade(pageNumber);
+          if (!cancelled) setState((s) => ({ ...s, better }));
+        } catch (err) {
+          if (!cancelled) setState((s) => ({ ...s, page: s.page && { ...s.page, improving: false, fallbackReason: (err as Error).message } }));
+        }
+      }
+      for (let n = pageNumber + 1; n <= Math.min(doc.pageCount, pageNumber + READ_AHEAD); n++) {
+        if (cancelled || !doc.geminiIsWell()) return;
+        await doc.upgrade(n).catch(() => {});
+      }
+    };
     doc.page(pageNumber, method, (progress) => !cancelled && setState((s) => (s.page ? s : { ...s, progress }))).then(
-      (page) => !cancelled && setState({ page, progress: null, error: null, for: wanted }),
+      (page) => {
+        if (cancelled) return;
+        setState({ page, progress: null, error: null, for: wanted });
+        if (method === "gemini" && doc.pdf) timer = setTimeout(() => void improve(page), SETTLE_MS);
+      },
       (err: Error) => !cancelled && setState({ page: null, progress: null, error: err.message || "This page couldn't be read.", for: wanted })
     );
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [doc, pageNumber, method, wanted, attempt]);
+
+  /** Shows Gemini's version. */
+  const adopt = useCallback(() => {
+    doc?.adopt(pageNumber);
+    setState((s) => (s.better ? { ...s, page: s.better, better: null } : s));
+  }, [doc, pageNumber]);
 
   const retry = useCallback(() => {
     doc?.forget(pageNumber, method);
@@ -63,5 +100,5 @@ export function usePage(doc: BookDocument | null, pageNumber: number, method: Ex
 
   // Never pair the new page number with the previous page's text.
   const current: PageState = state.for === wanted ? state : { page: null, progress: { stage: "reading", fraction: 0 }, error: null };
-  return { ...current, retry };
+  return { ...current, retry, adopt };
 }

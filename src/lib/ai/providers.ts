@@ -61,36 +61,73 @@ export async function generate<T = string>(req: AiRequest, check?: (text: string
   const deadline = Date.now() + 52_000;
   let limited = 0;
   let tried = 0;
-  for (const attempt of queue) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) break;
+  const run = async (attempt: Attempt, signal: AbortSignal): Promise<{ value: T; provider: ProviderName }> => {
     tried++;
     try {
-      const text = attempt.provider === "gemini" ? await callGemini(attempt.model, req, remaining) : await callOpenAiStyle(attempt, req, remaining);
+      const remaining = deadline - Date.now();
+      const text = attempt.provider === "gemini" ? await callGemini(attempt.model, req, remaining, signal) : await callOpenAiStyle(attempt, req, remaining, signal);
       if (!text.trim() && !req.image) throw new Error("empty answer");
       return { value: check ? check(text) : (text as T), provider: attempt.provider };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (/^HTTP 429/.test(message)) limited++;
-      console.error(`[ai] ${attempt.provider}/${attempt.model}: ${message.slice(0, 400)}`);
+      if (!signal.aborted) console.error(`[ai] ${attempt.provider}/${attempt.model}: ${message.slice(0, 400)}`);
+      throw err;
     }
-  }
+  };
+  const answer = await firstAnswer(queue, run, () => deadline - Date.now() > 3000);
+  if (answer) return answer;
   if (tried && limited === tried) throw new AiError("The free AI limit has been reached for now. Wait a minute and try again.", "limit");
   throw new AiError("The AI service didn't give a usable answer. Try again.", "failed");
 }
 
-async function post(url: string, headers: Record<string, string>, body: unknown, timeout: number) {
+/** A model this slow gets company: the next one starts too, and the first good answer wins. */
+const SLOW_MS = 12_000;
+
+/** Tries each in order, moving on at once after a failure, or alongside one that is slow. Null when all fail. */
+export function firstAnswer<A, R>(queue: A[], run: (a: A, signal: AbortSignal) => Promise<R>, canStart: () => boolean, slowMs = SLOW_MS): Promise<R | null> {
+  return new Promise((resolve) => {
+    const others = new AbortController();
+    let next = 0;
+    let live = 0;
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (r: R | null) => {
+      over = true;
+      clearTimeout(timer);
+      resolve(r);
+      others.abort();
+    };
+    const start = () => {
+      clearTimeout(timer);
+      if (over) return;
+      if (next >= queue.length || !canStart()) return void (live || finish(null));
+      live++;
+      run(queue[next++], others.signal).then(
+        (r) => over || finish(r),
+        () => {
+          live--;
+          if (!over) start();
+        }
+      );
+      timer = setTimeout(start, slowMs);
+    };
+    start();
+  });
+}
+
+async function post(url: string, headers: Record<string, string>, body: unknown, timeout: number, signal: AbortSignal) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(Math.min(timeout, 40_000)),
+    signal: AbortSignal.any([AbortSignal.timeout(Math.max(1, timeout)), signal]),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
   return res.json();
 }
 
-async function callGemini(model: string, req: AiRequest, timeout: number): Promise<string> {
+async function callGemini(model: string, req: AiRequest, timeout: number, signal: AbortSignal): Promise<string> {
   const contents = req.turns.map((t, i) => ({
     role: t.role === "assistant" ? "model" : "user",
     parts: [
@@ -111,8 +148,8 @@ async function callGemini(model: string, req: AiRequest, timeout: number): Promi
   const base = process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com";
   const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const headers = { "x-goog-api-key": KEY.gemini! };
-  const data = await post(url, headers, body(true), timeout).catch((err: Error) => {
-    if (/^HTTP 400/.test(err.message) && /thinking/i.test(err.message)) return post(url, headers, body(false), timeout);
+  const data = await post(url, headers, body(true), timeout, signal).catch((err: Error) => {
+    if (/^HTTP 400/.test(err.message) && /thinking/i.test(err.message)) return post(url, headers, body(false), timeout, signal);
     throw err;
   });
   const candidate = data.candidates?.[0];
@@ -122,7 +159,7 @@ async function callGemini(model: string, req: AiRequest, timeout: number): Promi
 }
 
 /** Groq and xAI both accept the OpenAI chat format. */
-async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, timeout: number): Promise<string> {
+async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, timeout: number, signal: AbortSignal): Promise<string> {
   const base = provider === "groq" ? process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai" : process.env.XAI_BASE_URL ?? "https://api.x.ai";
   const data = await post(`${base}/v1/chat/completions`, { Authorization: `Bearer ${KEY[provider]}` }, {
     model,
@@ -131,7 +168,7 @@ async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, tim
     max_completion_tokens: Math.min(req.maxTokens ?? 2000, 3500),
     ...(req.json ? { response_format: { type: "json_object" } } : {}),
     ...(/gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}),
-  }, timeout);
+  }, timeout, signal);
   const choice = data.choices?.[0];
   if (choice?.finish_reason === "length") throw new Error("stopped early: length");
   return choice?.message?.content ?? "";

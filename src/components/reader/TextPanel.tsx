@@ -13,7 +13,7 @@ import FigureCrop from "./FigureCrop";
 type Props = {
   doc: BookDocument;
   pageNumber: number;
-  state: PageState & { retry: () => void };
+  state: PageState & { retry: () => void; adopt: () => void };
   method: ExtractionMethod;
   onMethod: (m: ExtractionMethod) => void;
   current: Utterance | null;
@@ -29,7 +29,7 @@ type Props = {
 
 export default function TextPanel(props: Props) {
   const { doc, pageNumber, state, method, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy } = props;
-  const { page, progress, error, retry } = state;
+  const { page, progress, error, retry, better, adopt } = state;
   const active = current?.page === pageNumber ? current : null;
   const scroller = useFollow<HTMLDivElement>(active ? `[data-key="${active.key}"]` : null, speaking);
   useEffect(() => void scroller.current?.scrollTo({ top: 0 }), [pageNumber, scroller]);
@@ -39,6 +39,14 @@ export default function TextPanel(props: Props) {
     if (page) pageUtterances(pageNumber, page.elements).forEach((u) => map.set(u.elementId, [...(map.get(u.elementId) ?? []), u]));
     return map;
   }, [page, pageNumber]);
+
+  // Swap in Gemini's version only when it can't disturb anyone: nothing playing, nothing selected, still at the top.
+  const listening = !!active;
+  useEffect(() => {
+    if (better && !listening && (scroller.current?.scrollTop ?? 0) < 40 && !window.getSelection()?.toString().trim()) adopt();
+    // Decided once, when it arrives. After that it's the reader's choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [better]);
 
   const [selection, setSelection] = useState<{ text: string; x: number; y: number } | null>(null);
   useEffect(() => {
@@ -80,6 +88,9 @@ export default function TextPanel(props: Props) {
               </button>
             ))}
           </div>
+          <p role="status" className="ml-auto min-w-0 text-right text-muted">
+            {better ? <button className="link" onClick={adopt}>Show Gemini&apos;s version</button> : page?.improving && "Gemini is improving this page. You can start now."}
+          </p>
         </div>
       )}
       <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto [container-type:inline-size]">
@@ -87,7 +98,7 @@ export default function TextPanel(props: Props) {
           {progress && (
             <div role="status" className="font-sans text-sm">
               <p className="font-medium">
-                {progress.stage === "ocr" ? "This page is a scan. Reading it now." : progress.stage === "gemini" ? "Gemini is reading this page." : "Opening the page."}
+                {progress.stage === "ocr" ? "This page is a scan. Reading it now." : progress.stage === "gemini" ? "This page is a scan. Gemini is reading it, which can take up to a minute." : "Opening the page."}
               </p>
               {progress.stage === "ocr" && (
                 <div className="mt-3 h-1.5 max-w-xs overflow-hidden rounded-full bg-raised"><div className="h-full bg-accent transition-[width]" style={{ width: `${Math.round(progress.fraction * 100)}%` }} /></div>
@@ -102,7 +113,7 @@ export default function TextPanel(props: Props) {
           )}
           {page?.fallbackReason && (
             <div className="note mb-5 font-sans">
-              <p>{page.fallbackReason} Showing standard text instead.</p>
+              <p>{page.fallbackReason.replace(/ (Wait a minute and )?try again\.$/i, "")} Showing standard text instead.</p>
               <button onClick={retry} className="btn mt-2">Try Gemini again</button>
             </div>
           )}
