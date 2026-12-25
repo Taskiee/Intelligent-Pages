@@ -1,5 +1,8 @@
 import type { BookFormat, DocElement, ExtractionMethod } from "@/lib/document/model";
 
+/** Tidied ebook pages are kept in study_state, because this table allows only these two. */
+type PageMethod = Exclude<ExtractionMethod, "ebook">;
+
 // Hand-maintained to mirror supabase/migrations.
 // Regenerate with `supabase gen types typescript` once the project is linked,
 // but keep the four generic slots below — omitting any of them collapses
@@ -44,7 +47,7 @@ export type Database = {
           content: string;
           source: "native" | "ocr" | "gemini";
           char_count: number;
-          method: ExtractionMethod;
+          method: PageMethod;
           elements: DocElement[] | null;
           created_at: string;
         };
@@ -55,7 +58,7 @@ export type Database = {
           content: string;
           source: "native" | "ocr" | "gemini";
           char_count: number;
-          method?: ExtractionMethod;
+          method?: PageMethod;
           elements?: DocElement[] | null;
           created_at?: string;
         };

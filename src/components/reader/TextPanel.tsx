@@ -3,18 +3,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { Lightbulb, NotebookPen, Shapes, Volume2 } from "lucide-react";
 import type { BookDocument } from "@/lib/document/book";
-import type { DocElement, ExtractionMethod } from "@/lib/document/model";
+import { METHODS, type DocElement, type ExtractionMethod } from "@/lib/document/model";
 import { pageUtterances, type Utterance } from "@/lib/narration/text";
-import type { PageState } from "@/hooks/useBook";
+import type { Improving, PageState } from "@/hooks/useBook";
 import { useFollow } from "@/hooks/useFollow";
 import { cn } from "@/lib/utils";
 import FigureCrop from "./FigureCrop";
+import ImproveStatus from "./ImproveStatus";
 
 type Props = {
   doc: BookDocument;
   pageNumber: number;
   state: PageState & { retry: () => void; adopt: () => void };
   method: ExtractionMethod;
+  improving: Improving;
   onMethod: (m: ExtractionMethod) => void;
   current: Utterance | null;
   speaking: boolean;
@@ -28,7 +30,7 @@ type Props = {
 };
 
 export default function TextPanel(props: Props) {
-  const { doc, pageNumber, state, method, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy } = props;
+  const { doc, pageNumber, state, method, improving, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy } = props;
   const { page, progress, error, retry, better, adopt } = state;
   const active = current?.page === pageNumber ? current : null;
   const scroller = useFollow<HTMLDivElement>(active ? `[data-key="${active.key}"]` : null, speaking);
@@ -40,7 +42,7 @@ export default function TextPanel(props: Props) {
     return map;
   }, [page, pageNumber]);
 
-  // Swap in Gemini's version only when it can't disturb anyone: nothing playing, nothing selected, still at the top.
+  // Swap in the improved version only when it can't disturb anyone: nothing playing, nothing selected, still at the top.
   const listening = !!active;
   useEffect(() => {
     if (better && !listening && (scroller.current?.scrollTop ?? 0) < 40 && !window.getSelection()?.toString().trim()) adopt();
@@ -80,17 +82,16 @@ export default function TextPanel(props: Props) {
     <section aria-label="Extracted text" className="relative flex h-full min-h-0 flex-col bg-panel">
       {doc.pdf && (
         <div className="flex items-center gap-2 border-b border-line px-4 py-1.5 text-sm">
-          <span id="method" className="text-muted">Text from</span>
-          <div role="group" aria-labelledby="method" className="flex rounded-md border border-line p-0.5">
-            {(["standard", "gemini"] as const).map((m) => (
-              <button key={m} aria-pressed={method === m} onClick={() => onMethod(m)} title={m === "standard" ? "Free. Reads the file's text, and scans when there is none." : "Better for scans and complex layouts. Uses your daily AI allowance."} className={cn("rounded px-2.5 py-1 font-medium transition-colors", method === m ? "bg-accent text-on-accent" : "text-muted hover:text-ink")}>
-                {m === "standard" ? "Standard" : "Gemini AI"}
+          <div role="group" aria-label="Text version" className="flex shrink-0 rounded-md border border-line p-0.5">
+            {(["standard", "ebook", "gemini"] as const).map((m) => (
+              <button key={m} aria-pressed={method === m} onClick={() => onMethod(m)} title={METHODS[m].hint} className={cn("rounded px-2.5 py-1 font-medium transition-colors", method === m ? "bg-accent text-on-accent" : "text-muted hover:text-ink")}>
+                {METHODS[m].name}
               </button>
             ))}
           </div>
-          <p role="status" className="ml-auto min-w-0 text-right text-muted">
-            {better ? <button className="link" onClick={adopt}>Show Gemini&apos;s version</button> : page?.improving && "Gemini is improving this page. You can start now."}
-          </p>
+          <div className="ml-auto min-w-0 text-right text-muted">
+            {better ? <button className="link" onClick={adopt}>Show the improved page</button> : <ImproveStatus improving={improving} pageNumber={pageNumber} />}
+          </div>
         </div>
       )}
       <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto [container-type:inline-size]">
@@ -98,7 +99,7 @@ export default function TextPanel(props: Props) {
           {progress && (
             <div role="status" className="font-sans text-sm">
               <p className="font-medium">
-                {progress.stage === "ocr" ? "This page is a scan. Reading it now." : progress.stage === "gemini" ? "This page is a scan. Gemini is reading it, which can take up to a minute." : "Opening the page."}
+                {progress.stage === "ocr" ? "This page is a scan. Reading it now." : "Opening the page."}
               </p>
               {progress.stage === "ocr" && (
                 <div className="mt-3 h-1.5 max-w-xs overflow-hidden rounded-full bg-raised"><div className="h-full bg-accent transition-[width]" style={{ width: `${Math.round(progress.fraction * 100)}%` }} /></div>
@@ -111,23 +112,18 @@ export default function TextPanel(props: Props) {
               <button onClick={retry} className="btn mt-2">Try again</button>
             </div>
           )}
-          {page?.fallbackReason && (
-            <div className="note mb-5 font-sans">
-              <p>{page.fallbackReason.replace(/ (Wait a minute and )?try again\.$/i, "")} Showing standard text instead.</p>
-              <button onClick={retry} className="btn mt-2">Try Gemini again</button>
-            </div>
-          )}
-          {page?.source === "ocr" && !nothing && (page.confidence ?? 100) < 75 && (
+          {method === "gemini" && page?.elements[0]?.by && <p className="mb-5 font-sans text-sm text-muted">{page.elements[0].by} read this page because Gemini was busy. Check it against the original.</p>}
+          {page?.source === "ocr" && method !== "gemini" && !nothing && (page.confidence ?? 100) < 75 && (
             <div className="note mb-5 font-sans">
               <p>This scan is hard to read, so expect mistakes. Gemini AI usually does better.</p>
               <button onClick={() => onMethod("gemini")} className="btn mt-2">Read with Gemini AI</button>
             </div>
           )}
           {uncertain > 0 && <p className="mb-5 font-sans text-sm text-muted">Dotted underlines mark text that may have been misread. Check it against the original page.</p>}
-          {nothing && (
+          {nothing && !(page?.improving && method === "gemini") && (
             <div className="note font-sans">
               <p>No text was found on this page.</p>
-              {doc.pdf && method === "standard" && <button onClick={() => onMethod("gemini")} className="btn mt-2">Read with Gemini AI</button>}
+              {doc.pdf && method !== "gemini" && <button onClick={() => onMethod("gemini")} className="btn mt-2">Read with Gemini AI</button>}
             </div>
           )}
           {page?.elements.map((e) => (

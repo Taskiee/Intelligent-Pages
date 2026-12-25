@@ -7,7 +7,7 @@ import { useWorkspace } from "@/components/shell/Workspace";
 import { useCoverVersions } from "@/hooks/useCovers";
 import { useNotices } from "@/hooks/useNotices";
 import { BookDocument } from "@/lib/document/book";
-import { FORMAT_LABELS, type ExtractionMethod } from "@/lib/document/model";
+import { FORMAT_LABELS, METHODS, type ExtractionMethod } from "@/lib/document/model";
 import { kokoro } from "@/lib/narration/kokoro";
 import { readPrefs } from "@/lib/narration/prefs";
 import { pageUtterances } from "@/lib/narration/text";
@@ -20,8 +20,6 @@ import { COVER_VERSION, uploadBook, type Checked } from "./uploadBook";
 const STEPS = ["Uploading document", "Reading document structure", "Extracting text", "Preparing the voice"] as const;
 /** How much of the bar each step fills. */
 const SHARE = [45, 10, 30, 15];
-/** The longest this screen waits for Gemini. */
-const HEAD_START_MS = 20_000;
 
 type Props = { checked: Checked; method: ExtractionMethod; onDone: () => void };
 
@@ -71,40 +69,24 @@ export default function Processing({ checked, method, onDone }: Props) {
       const outline = await doc.loadOutline();
       say(1, outline.length ? `${outline.length} chapters and sections found` : `${doc.pageCount} ${doc.pageCount === 1 ? "page" : "pages"}`);
 
-      const gemini = method === "gemini" && !!doc.pdf;
-      const scan = gemini && (await doc.isScan(1));
       const first = Math.min(doc.pageCount, 10);
       let read = 0;
-      // A scan in Gemini mode has no text of its own to read here.
-      for (let n = 1; !scan && n <= first && live(); n++) {
-        at(2, ((n - 1) / first) * (gemini ? 0.4 : 1));
+      for (let n = 1; n <= first && live(); n++) {
+        at(2, (n - 1) / first);
         say(2, `Page ${n} of the first ${first}`);
         const page = await doc.page(n, "standard", (p) => p.stage === "ocr" && at(2, (n - 1 + p.fraction) / first)).catch(() => null);
         if (page) read++;
         // Scans take a while each, and two is enough to start reading.
         if (page?.source === "ocr" && n >= 2) break;
       }
-      say(2, `First ${read} ${read === 1 ? "page" : "pages"} ready. The rest are read as you reach them.`);
-      if (gemini && live()) {
-        // Give Gemini a short head start. The reader carries on with the same request, so nothing is asked twice.
-        const head = Math.min(doc.pageCount, 2);
-        say(2, head > 1 ? "Gemini is reading the first two pages" : "Gemini is reading the page");
-        const base = scan ? 0 : 0.4;
-        const began = Date.now();
-        const tick = setInterval(() => at(2, base + (1 - base) * Math.min(1, (Date.now() - began) / HEAD_START_MS)), 400);
-        const jobs = Array.from({ length: head }, (_, i) => doc.upgrade(i + 1).then(() => true, () => false));
-        const results = await Promise.race([Promise.all(jobs), new Promise<null>((r) => setTimeout(() => r(null), HEAD_START_MS))]);
-        clearInterval(tick);
-        say(2, results?.every(Boolean) ? "Gemini has read the first pages. The rest are read as you go." : scan ? "Gemini is slow right now. It carries on once your book is open." : "Gemini is slow right now, so you'll start with the file's own text.");
-      }
+      say(2, `First ${read} ${read === 1 ? "page" : "pages"} ready. The rest are read while you do.`);
 
       at(3, 0);
       const prefs = readPrefs();
       kokoro().setDevice(prefs.device);
-      // A scan that Gemini hasn't finished has no words to prepare yet.
-      if (kokoro().isDownloaded() && !(scan && !(await Promise.race([doc.page(1, method).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 300))])))) {
+      if (kokoro().isDownloaded()) {
         const work = (async () => {
-          const opening = pageUtterances(1, (await doc.page(1, method)).elements).slice(0, 2);
+          const opening = pageUtterances(1, (await doc.page(1, "standard")).elements).slice(0, 2);
           for (const [i, u] of opening.entries()) {
             await kokoro().speak(u.spoken, prefs.voice);
             at(3, (i + 1) / opening.length);
@@ -134,7 +116,7 @@ export default function Processing({ checked, method, onDone }: Props) {
           <img src={checked.cover} alt="" className="h-20 w-[60px] rounded border border-line bg-white object-cover object-top" />
         ) : <span className="flex h-20 w-[60px] items-center justify-center rounded bg-raised text-xs font-semibold">{FORMAT_LABELS[checked.format]}</span>}
         <div className="min-w-0 flex-1"><p className="truncate font-medium">{checked.file.name}</p><p className="mt-1 text-sm text-muted">{fileSize(checked.file.size)}</p></div>
-        <span className="hidden rounded-full bg-raised px-3 py-1.5 text-sm font-medium sm:block">{method === "gemini" ? "Gemini AI" : "Standard"} extraction</span>
+        <span className="hidden rounded-full bg-raised px-3 py-1.5 text-sm font-medium sm:block">{METHODS[method].name}</span>
       </div>
 
       {error ? (

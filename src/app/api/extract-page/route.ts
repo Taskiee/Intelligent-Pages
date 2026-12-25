@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { aiFailure, guardAi } from "@/lib/ai/guard";
 import { elementsFromGemini } from "@/lib/ai/extraction";
-import { generate, parseJson } from "@/lib/ai/providers";
+import { generate, parseJson, providerLabel } from "@/lib/ai/providers";
 
 export const maxDuration = 60;
 
@@ -24,10 +24,12 @@ export async function POST(req: Request) {
   const guard = await guardAi("extract", bookId ?? undefined);
   if ("response" in guard) return guard.response;
   try {
-    const { value: elements } = await generate(
+    const { value, provider } = await generate(
       { system: SYSTEM, turns: [{ role: "user", content: TASK }], image, json: true, maxTokens: 12_000 },
       (text) => elementsFromGemini(parseJson(text), pageNumber)
     );
+    // Only Gemini's positions on the page can be relied on. Without them the text still reads in order.
+    const elements = provider === "gemini" ? value : value.map((e, i) => ({ ...e, bbox: undefined, ...(i ? {} : { by: providerLabel(provider) }) }));
     return NextResponse.json({ elements });
   } catch (err) {
     return aiFailure(err);

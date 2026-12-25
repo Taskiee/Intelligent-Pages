@@ -36,12 +36,21 @@ export type DocElement = {
   refs?: string[];
   /** Low OCR confidence, or marked unreadable by the AI reader. */
   uncertain?: boolean;
+  /** On a page's first element: the AI that read it, when it wasn't Gemini. */
+  by?: string;
   /** DOCX and EPUB only: sanitized original markup, for the original-document panel. */
   html?: string;
 };
 
 export type PageSource = "native" | "ocr" | "gemini";
-export type ExtractionMethod = "standard" | "gemini";
+/** "ebook" is standard text tidied by AI. "gemini" reads the page picture instead. */
+export type ExtractionMethod = "standard" | "ebook" | "gemini";
+
+export const METHODS: Record<ExtractionMethod, { name: string; hint: string }> = {
+  standard: { name: "Standard", hint: "The text as it is in the file. Scans are read on your device. No AI." },
+  ebook: { name: "Ebook", hint: "Standard text, tidied by AI into clean paragraphs and headings. Best for most books." },
+  gemini: { name: "Gemini AI", hint: "AI reads a picture of every page. Best for poor scans and handwriting, but slower and uses more of your daily allowance." },
+};
 
 export type DocPage = {
   pageNumber: number;

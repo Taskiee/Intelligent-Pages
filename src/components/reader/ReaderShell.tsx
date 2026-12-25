@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, Focus, MessageCircle, NotebookPen, PanelRightClose, Shapes } from "lucide-react";
+import { ArrowLeft, BookOpen, Download, Focus, MessageCircle, NotebookPen, PanelRightClose, Shapes } from "lucide-react";
 import AssistantPanel, { type ExplainRequest } from "@/components/assistant/AssistantPanel";
 import NotesPanel from "@/components/notes/NotesPanel";
 import PlayerBar from "@/components/player/PlayerBar";
@@ -14,18 +14,19 @@ import TasksPanel from "@/components/study/TasksPanel";
 import TimersPanel from "@/components/study/TimersPanel";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { toast } from "@/components/ui/Toasts";
-import { useBook, usePage } from "@/hooks/useBook";
+import { useBook, useImprover, usePage } from "@/hooks/useBook";
 import { useNarration } from "@/hooks/useNarration";
 import { bookBoardId, useBoards } from "@/hooks/useBoards";
 import { useOpened } from "@/hooks/useOpened";
 import { useNotes } from "@/hooks/useNotes";
 import { readPrefs } from "@/lib/narration/prefs";
-import { pageToText, type ExtractionMethod } from "@/lib/document/model";
+import { METHODS, pageToText, type ExtractionMethod } from "@/lib/document/model";
 import { createClient } from "@/lib/supabase/client";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import ContentsMenu from "./ContentsMenu";
 import OriginalPanel from "./OriginalPanel";
+import EbookDialog from "./EbookDialog";
 import TextPanel from "./TextPanel";
 
 type Tool = "notes" | "timer" | "tasks" | "quiz" | "cards";
@@ -37,9 +38,12 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const { doc, outline, error, retry } = useBook(book);
   const pageCount = doc?.pageCount ?? book.page_count;
   const [pageNumber, setPageNumber] = useState(() => Math.min(Math.max(1, startPage || book.last_page || 1), book.page_count));
-  const [method, setMethod] = useState<ExtractionMethod>("standard");
-  const pageState = usePage(doc, pageNumber, method);
+  // Null until this book's saved choice is known, so no other version is loaded first.
+  const [chosen, setMethod] = useState<ExtractionMethod | null>(null);
+  const method = chosen ?? "standard";
+  const pageState = usePage(chosen ? doc : null, pageNumber, method);
   const narration = useNarration(doc, pageState.page, method, setPageNumber);
+  const improving = useImprover(doc, chosen, pageNumber, narration.status === "playing");
   const notes = useNotes(book.id, book.user_id);
   const [, setOpened] = useOpened();
 
@@ -49,14 +53,15 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const [sketchInsert, setSketchInsert] = useState<SketchInsert | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [assistant, setAssistant] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [explain, setExplain] = useState<ExplainRequest | null>(null);
   const [narrowView, setNarrowView] = useState<"page" | "text">("text");
 
   const go = useCallback((n: number) => setPageNumber(Math.min(Math.max(1, n), pageCount)), [pageCount]);
 
   useEffect(() => {
-    const chosen = localStorage.getItem(`extraction-mode:${book.id}`) ?? readPrefs().method;
-    if (chosen === "gemini") setMethod("gemini");
+    const saved = localStorage.getItem(`extraction-mode:${book.id}`);
+    setMethod(saved && saved in METHODS ? (saved as ExtractionMethod) : readPrefs().method);
   }, [book.id]);
   function chooseMethod(m: ExtractionMethod) {
     setMethod(m);
@@ -117,7 +122,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
 
   const text = doc && (
     <TextPanel
-      doc={doc} pageNumber={pageNumber} state={pageState} method={method} onMethod={chooseMethod} current={current} speaking={speaking}
+      doc={doc} pageNumber={pageNumber} state={pageState} method={method} improving={improving} onMethod={chooseMethod} current={current} speaking={speaking}
       onListen={narration.playAt} capturing={focus ? tool === "notes" && !sketch : notesOpen} onCapture={capture} onExplain={askExplain} roomy={focus}
       onSketch={focus ? (t) => (setSketch(true), setSketchInsert({ text: t, id: Date.now() })) : undefined}
     />
@@ -129,6 +134,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
         <Link href="/library" className="btn btn-quiet px-2" aria-label="Back to library"><ArrowLeft size={18} /><span className="hidden lg:inline">Library</span></Link>
         <ContentsMenu outline={outline} pageNumber={pageNumber} onGo={go} />
         <h1 className="min-w-0 flex-1 truncate px-1 font-serif font-semibold sm:text-center">{book.title}</h1>
+        {doc && !focus && <button className="btn btn-quiet px-2 sm:px-3" onClick={() => setSaving(true)} aria-label="Save as ebook"><Download size={18} /><span className="hidden lg:inline">Ebook</span></button>}
         {!focus && <button className={cn("btn btn-quiet px-2 sm:px-3", notesOpen && "btn-on")} aria-pressed={notesOpen} onClick={() => setNotesOpen(!notesOpen)} aria-label="Notes"><NotebookPen size={18} /><span className="hidden lg:inline">Notes</span></button>}
         {focus && <button className={cn("btn btn-quiet px-2 sm:px-3", sketch && "btn-on")} aria-pressed={sketch} onClick={() => setSketch(!sketch)} aria-label="Sketch board"><Shapes size={18} /><span className="hidden lg:inline">Sketch</span></button>}
         <button className={cn("btn btn-quiet px-2 sm:px-3", assistant && "btn-on")} aria-pressed={assistant} onClick={() => setAssistant(!assistant)} aria-label="AI assistant"><MessageCircle size={18} /><span className="hidden lg:inline">Ask AI</span></button>
@@ -180,6 +186,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
 
       <PlayerBar narration={narration} pageNumber={pageNumber} pageCount={pageCount} onGo={go} />
       {!focus && notesOpen && <NotesPanel title={book.title} notes={notes} floating onClose={() => setNotesOpen(false)} />}
+      {saving && doc && <EbookDialog doc={doc} method={method} improving={improving} onClose={() => setSaving(false)} />}
       {assistant && <AssistantPanel bookId={book.id} pageNumber={pageNumber} pageText={pageText} explain={explain} onClose={() => setAssistant(false)} />}
     </div>
   );

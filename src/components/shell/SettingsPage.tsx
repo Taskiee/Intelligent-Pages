@@ -39,7 +39,7 @@ export default function SettingsPage() {
           <Row label="Saved audio" hint={clips ? `${clips} passages kept so replays start at once.` : "Passages you've heard are kept here so replays start at once."}><button className="btn" disabled={!clips} onClick={async () => (await clearClips(), setClips(0), toast("Saved audio cleared."))}>Clear</button></Row>
         </Group>
         <Group title="Reading">
-          <Row label="Read new books with" hint="You can switch at any time inside a book."><select aria-label="Read new books with" className="field w-40" value={prefs?.method ?? "standard"} onChange={(e) => change({ method: e.target.value as Prefs["method"] })}><option value="standard">Standard</option><option value="gemini">Gemini AI</option></select></Row>
+          <Row label="Read new books with" hint="You can switch at any time inside a book."><select aria-label="Read new books with" className="field w-40" value={prefs?.method ?? "standard"} onChange={(e) => change({ method: e.target.value as Prefs["method"] })}><option value="ebook">Ebook</option><option value="standard">Standard</option><option value="gemini">Gemini AI</option></select></Row>
           <Row label="Appearance"><select aria-label="Appearance" className="field w-40" value={theme} onChange={(e) => e.target.value !== theme && toggle()}><option value="dark">Dark</option><option value="light">Light</option></select></Row>
         </Group>
         <Group title="Account">

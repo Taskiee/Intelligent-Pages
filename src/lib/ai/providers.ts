@@ -12,7 +12,7 @@ export type AiRequest = {
   turns: ChatTurn[];
   json?: boolean;
   maxTokens?: number;
-  /** Base64 JPEG. Only Gemini reads images here. */
+  /** Base64 JPEG. */
   image?: string;
 };
 type Attempt = { provider: ProviderName; model: string };
@@ -36,6 +36,9 @@ const MODELS: Record<ProviderName, string[]> = {
   xai: list(process.env.XAI_MODEL, ["grok-4.3"]),
 };
 
+// Groq's free allowance for pictures is small, so it only steps in when Gemini doesn't answer.
+const PICTURE_MODELS: Record<ProviderName, string[]> = { gemini: MODELS.gemini, groq: list(process.env.GROQ_VISION_MODEL, ["qwen/qwen3.8-27b"]), xai: [] };
+
 function list(value: string | undefined, fallback: string[]) {
   const items = value?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
   return items.length ? items : fallback;
@@ -46,8 +49,8 @@ export const providerLabel = (p: ProviderName) => LABEL[p];
 function attempts(needsImage: boolean): Attempt[] {
   const order = list(process.env.AI_PROVIDER_ORDER, ["gemini", "groq", "xai"]) as ProviderName[];
   return order
-    .filter((p) => p in LABEL && KEY[p] && (!needsImage || p === "gemini"))
-    .flatMap((provider) => MODELS[provider].map((model) => ({ provider, model })));
+    .filter((p) => p in LABEL && KEY[p])
+    .flatMap((provider) => (needsImage ? PICTURE_MODELS : MODELS)[provider].map((model) => ({ provider, model })));
 }
 
 /** `check` can reject a badly formed answer, which moves on to the next model. */
@@ -163,10 +166,14 @@ async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, tim
   const base = provider === "groq" ? process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai" : process.env.XAI_BASE_URL ?? "https://api.x.ai";
   const data = await post(`${base}/v1/chat/completions`, { Authorization: `Bearer ${KEY[provider]}` }, {
     model,
-    messages: [{ role: "system", content: req.system }, ...req.turns],
+    messages: [
+      { role: "system", content: req.system },
+      ...req.turns.map((t, i) => (req.image && i === req.turns.length - 1 ? { role: t.role, content: [{ type: "text", text: t.content }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${req.image}` } }] } : t)),
+    ],
     // Groq's free tier counts the reserved output against 8,000 tokens a minute.
     max_completion_tokens: Math.min(req.maxTokens ?? 2000, 3500),
     ...(req.json ? { response_format: { type: "json_object" } } : {}),
+    ...(/^qwen/.test(model) ? { reasoning_effort: "none", reasoning_format: "hidden" } : {}),
     ...(/gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}),
   }, timeout, signal);
   const choice = data.choices?.[0];
