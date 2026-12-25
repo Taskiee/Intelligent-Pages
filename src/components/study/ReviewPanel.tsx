@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, X } from "lucide-react";
+import { useRewards } from "@/hooks/useRewards";
 import { useReview } from "@/hooks/useReview";
 import { GAPS, type ReviewItem } from "@/lib/study/review";
 import { dayKey } from "@/lib/study/rules";
@@ -16,6 +17,7 @@ function when(due: string) {
 /** Questions to go over today. Each comes back later when it's right, and tomorrow when it isn't. */
 export default function ReviewPanel({ onGo }: { onGo?: (item: ReviewItem) => void }) {
   const { items, due, ready, answer } = useReview();
+  const { award } = useRewards();
   // Fixed when a session starts, so answering doesn't reshuffle what's left.
   const [round, setRound] = useState<{ list: ReviewItem[]; at: number; right: number } | null>(null);
   const [shown, setShown] = useState(false);
@@ -25,6 +27,7 @@ export default function ReviewPanel({ onGo }: { onGo?: (item: ReviewItem) => voi
     const item = round.list[round.at];
     const next = (right: boolean) => {
       answer(item.id, right);
+      if (right) award("revise", `revise:${item.id}`);
       setShown(false);
       setRound({ ...round, at: round.at + 1, right: round.right + (right ? 1 : 0) });
     };

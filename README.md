@@ -1,6 +1,6 @@
 # Voice Book Reader
 
-Upload a book, listen to it in a natural voice, and follow along on the original page. Collections, notes, a planner with calendar and reminders, quizzes, revision cards and a sketch board sit beside it.
+Upload a book, listen to it in a natural voice, and follow along on the original page. Collections, notes, a planner with calendar and reminders, quizzes, revision cards, a sketch board, sharing, streaks and three quiz games sit beside it.
 
 Next.js 15, Supabase, PDF.js, Kokoro TTS (in the browser), Gemini and Groq.
 

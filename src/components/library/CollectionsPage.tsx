@@ -44,7 +44,7 @@ function CollectionCard({ collection }: { collection: Collection }) {
   const { books } = useWorkspace();
   const mine = inside(collection, books);
   return (
-    <li className="card relative p-3.5">
+    <li className="card lift relative focus-within:z-10 p-3.5">
       <Link href={`/collections?id=${collection.id}`} className="block rounded-md">
         {/* The books themselves, standing on a shelf. */}
         <span className="flex aspect-[16/10] w-full items-end justify-center gap-2 overflow-hidden rounded-md bg-raised px-3 pt-4">

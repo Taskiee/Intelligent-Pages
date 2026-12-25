@@ -23,7 +23,7 @@ export function useNow(active: boolean) {
 }
 
 /** Finishes timers and tasks on time and gives reminders, whichever screen is open. */
-export function useStudyClock(notify: (text: string, taskId?: string) => void, post: (notices: Notice[]) => void) {
+export function useStudyClock(notify: (text: string, taskId?: string) => void, post: (notices: Notice[]) => void, onTaskDone: (id: string) => void) {
   const [timers, setTimers] = useTimers();
   const [tasks, setTasks] = useTasks();
   const latest = useRef({ timers, tasks });
@@ -34,14 +34,17 @@ export function useStudyClock(notify: (text: string, taskId?: string) => void, p
     const check = () => {
       const now = Date.now();
       latest.current.timers.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Your ${t.duration / 60}-minute timer has finished.`));
-      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Time's up for “${t.title}”. Marked as done.`, t.id));
+      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => {
+        notify(`Time's up for “${t.title}”. Marked as done.`, t.id);
+        onTaskDone(t.id);
+      });
       setTimers((prev) => settle(prev, now));
       setTasks((prev) => settle(prev, now));
     };
     check();
     const id = setInterval(check, 250);
     return () => clearInterval(id);
-  }, [running, setTimers, setTasks, notify]);
+  }, [running, setTimers, setTasks, notify, onTaskDone]);
 
   // Waits for the account's copy, which knows about reminders given on another device.
   const tasksReady = useStudyReady("global", "tasks");

@@ -18,6 +18,7 @@ const THEME_INIT_SCRIPT = `
 (function () {
   try {
     if (localStorage.getItem('theme') !== 'light') document.documentElement.classList.add('dark');
+    document.documentElement.dataset.accent = localStorage.getItem('accent') || 'plain';
   } catch (e) { document.documentElement.classList.add('dark'); }
 })();
 `;

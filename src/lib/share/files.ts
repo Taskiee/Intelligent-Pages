@@ -14,6 +14,7 @@ import type { StudyCard } from "@/lib/study/rules";
 import { readStudyState } from "@/lib/study/store";
 import { createClient } from "@/lib/supabase/client";
 import type { Book } from "@/lib/types/database.types";
+import { playFile } from "./play";
 import { quizHtml, type QuizShare } from "./quiz";
 
 export type ShareItem =
@@ -22,9 +23,10 @@ export type ShareItem =
   | { kind: "quiz"; title: string; sessionId?: string; bookId?: string }
   | { kind: "cards"; title: string; bookId: string }
   | { kind: "board"; title: string; id: string };
-export type ShareFormat = "pdf" | "docx" | "png" | "original";
+export type ShareFormat = "pdf" | "play" | "docx" | "png" | "original";
 /** A new file, or for a whole book, where the stored one is. */
 export type ShareFile = { name: string; blob: Blob } | { name: string; path: string };
+
 
 export const saveFile = (blob: Blob, name: string) => saveAs(blob, name);
 
@@ -88,7 +90,7 @@ async function boardPicture(id: string): Promise<HTMLCanvasElement> {
   });
 }
 
-export async function makeFile(item: ShareItem, what: string, format: ShareFormat): Promise<ShareFile> {
+export async function makeFile(item: ShareItem, what: string, format: ShareFormat, from = ""): Promise<ShareFile> {
   if (item.kind === "book") {
     if (what !== "bookmarks") return { name: `${fileName(item.title)}.${item.book.format}`, path: item.book.storage_path };
     const pages = (await readBookmarks(item.book)).map((b) => b.page).filter((p) => p >= 1 && p <= item.book.page_count).sort((a, b) => a - b);
@@ -109,6 +111,7 @@ export async function makeFile(item: ShareItem, what: string, format: ShareForma
   if (item.kind === "quiz") {
     const quiz = await readQuiz(item);
     if (!quiz) throw new Error("This quiz couldn't be found. Check your connection and try again.");
+    if (what === "play") return { name: `${fileName(item.title)} quiz.json`, blob: new Blob([JSON.stringify(playFile(item.title, from, quiz.questions))], { type: "application/json" }) };
     return written(quizHtml(quiz, what as QuizShare), `Quiz: ${item.title}`, `${item.title} quiz`, format);
   }
   if (item.kind === "cards") {

@@ -1,3 +1,5 @@
+import { mergeRewards, type Rewards } from "./rewards";
+
 /** Lists of names to dates or versions, where every entry stands alone. */
 const MAPS = new Set(["opened", "covers"]);
 const idOf = (x: unknown) => {
@@ -17,6 +19,7 @@ export function mergeCopies(key: string, here: unknown, account: unknown): unkno
     const all = [...here, ...theirs];
     return all.every((x) => typeof (x as { page?: unknown })?.page === "number") ? all.sort((a, b) => a.page - b.page) : all;
   }
+  if (key === "rewards" && here && account) return mergeRewards(here as Rewards, account as Rewards);
   if (MAPS.has(key) && here && account && typeof here === "object" && typeof account === "object") return { ...account, ...here };
   return here;
 }

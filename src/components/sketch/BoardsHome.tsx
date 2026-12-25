@@ -101,7 +101,7 @@ function BoardCard({ board }: { board: BoardMeta }) {
   const [title, setTitle] = useState(board.title);
   const [sharing, setSharing] = useState<ShareItem | null>(null);
   return (
-    <li className="card relative p-3.5">
+    <li className="card lift relative focus-within:z-10 p-3.5">
       <Link href={`/sketch/board/${board.id}`} className="block rounded-md">
         <Picture board={board} className="aspect-[16/9] w-full rounded-md" />
         <h3 className="mt-3.5 truncate font-semibold">{board.title}</h3>

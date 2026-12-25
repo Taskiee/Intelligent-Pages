@@ -39,6 +39,23 @@
   --run: 96 146 255;
 }
 
+/* Button colours. Each is checked to be readable on its theme. */
+[data-accent="plain"] { --accent: 23 23 23; --on-accent: 250 250 250; }
+[data-accent="blue"] { --accent: 29 78 216; --on-accent: 255 255 255; }
+[data-accent="violet"] { --accent: 109 40 217; --on-accent: 255 255 255; }
+[data-accent="green"] { --accent: 4 120 87; --on-accent: 255 255 255; }
+[data-accent="orange"] { --accent: 180 70 10; --on-accent: 255 255 255; }
+[data-accent="pink"] { --accent: 190 24 93; --on-accent: 255 255 255; }
+.dark[data-accent="plain"], .dark [data-accent="plain"] { --accent: 232 232 232; --on-accent: 23 23 23; }
+.dark[data-accent="blue"], .dark [data-accent="blue"] { --accent: 122 170 255; --on-accent: 12 20 40; }
+.dark[data-accent="violet"], .dark [data-accent="violet"] { --accent: 184 160 255; --on-accent: 26 14 50; }
+.dark[data-accent="green"], .dark [data-accent="green"] { --accent: 82 218 158; --on-accent: 6 34 24; }
+.dark[data-accent="orange"], .dark [data-accent="orange"] { --accent: 255 166 92; --on-accent: 44 20 4; }
+.dark[data-accent="pink"], .dark [data-accent="pink"] { --accent: 255 148 188; --on-accent: 48 10 28; }
+/* Over a chosen background, quiet text needs to be stronger. */
+.on-backdrop { --muted: 64 64 64; }
+.dark .on-backdrop { --muted: 205 205 205; }
+
 body {
   background: rgb(var(--canvas));
   color: rgb(var(--ink));
@@ -56,7 +73,26 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-panel px-3.5 text-sm font-medium text-ink transition-colors hover:bg-raised disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-panel px-3.5 text-sm font-medium text-ink transition-[color,background-color,border-color,transform] duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  /* Cards that open something rise a little, so they feel pressable. */
+  .lift {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+    border-color: rgb(var(--muted) / 0.6);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.22);
+  }
+  /* An open menu stays above the cards around it. */
+  .lift:has([aria-expanded="true"]) {
+    z-index: 20;
+  }
+  .lift:active {
+    transform: translateY(-1px) scale(0.995);
   }
   .btn-primary {
     @apply border-transparent bg-accent text-on-accent hover:bg-accent/85;
@@ -149,3 +185,14 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 /* Passages the reader highlighted, and words found by searching. */
 ::highlight(marked) { background-color: rgb(var(--mark) / 0.3); }
 ::highlight(found) { background-color: rgb(var(--mark) / 0.85); color: #16212b; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lift, .lift:hover, .lift:active, .btn:active { transform: none !important; transition: none; }
+}
+
+@keyframes pop {
+  from { transform: scale(0.6); opacity: 0; }
+}
+@keyframes rise {
+  from { transform: translateY(24px); opacity: 0; }
+}

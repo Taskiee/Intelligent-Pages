@@ -81,7 +81,7 @@ function Card({ note, list }: { note: NoteCard; list: List }) {
   const [dialog, setDialog] = useState<"rename" | "delete" | "group" | null>(null);
   const [title, setTitle] = useState(note.title);
   return (
-    <li className="card relative flex h-[238px] flex-col hover:border-muted/60">
+    <li className="card lift relative focus-within:z-10 flex h-[238px] flex-col hover:border-muted/60">
       <Link href={note.href} className="flex min-h-0 flex-1 flex-col rounded-xl p-5">
         <span className="flex items-start gap-3">
           {book && <Cover book={book} className="h-11 w-8 shrink-0 rounded-sm [&>span]:hidden" />}

@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Gamepad2, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, type LucideIcon } from "lucide-react";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
+import { ProgressChip } from "@/components/progress/ProgressPage";
+import { useLook } from "@/hooks/useLook";
 import { useReview } from "@/hooks/useReview";
 import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import Backdrop from "./Backdrop";
 import Bell from "./Bell";
 import { useWorkspace } from "./Workspace";
 
@@ -23,6 +26,7 @@ const READING: Item[] = [
   { href: "/notes", label: "Notes", icon: NotebookPen },
   { href: "/quiz", label: "Quiz", icon: CircleHelp },
   { href: "/cards", label: "Cards", icon: Layers },
+  { href: "/arcade", label: "Arcade", icon: Gamepad2 },
   { href: "/sketch", label: "Sketch board", icon: PenLine },
   { href: "/share", label: "Share", icon: Share2 },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -42,12 +46,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { person } = useWorkspace();
   const { due } = useReview();
+  const { look } = useLook();
+  const backdrop = look.background !== "plain";
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [pathname]);
 
   const sketching = pathname.startsWith("/sketch");
   const items = sketching ? SKETCH : READING;
-  const title = items.find((i) => i.href === pathname)?.label ?? "Voice Book Reader";
+  const title = items.find((i) => i.href === pathname)?.label ?? (pathname === "/progress" ? "Your progress" : null) ?? "Voice Book Reader";
   const home = pathname === "/library";
 
   async function signOut() {
@@ -95,11 +101,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <aside className="relative h-full w-[280px] max-w-[85vw] border-r border-line bg-panel">{nav}</aside>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-1 border-b border-line px-3 sm:px-6">
+      <div className={cn("relative isolate flex min-w-0 flex-1 flex-col", backdrop && "on-backdrop")}>
+        <Backdrop />
+        <header className={cn("flex h-16 shrink-0 items-center gap-1 border-b border-line px-3 sm:px-6", backdrop && "bg-canvas/40")}>
           <button className="btn btn-quiet btn-icon md:hidden" onClick={() => setDrawer(true)} aria-label="Open menu"><MenuIcon size={20} /></button>
           {!home && <Link href="/library" className="btn btn-quiet btn-icon hidden sm:inline-flex" aria-label="Back to library" title="Back to library"><ChevronLeft size={19} /></Link>}
           <p className="min-w-0 flex-1 truncate pl-1 text-[17px] font-semibold">{title}</p>
+          <ProgressChip />
           <ThemeToggle />
           <Bell />
           <Link href="/settings" aria-label="Your settings" className="ml-2 rounded-full"><Avatar initials={person.initials} /></Link>

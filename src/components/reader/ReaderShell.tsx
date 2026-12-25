@@ -20,6 +20,7 @@ import { useMarks } from "@/hooks/useMarks";
 import { useMediaKeys } from "@/hooks/useMediaKeys";
 import { useNarration } from "@/hooks/useNarration";
 import { bookBoardId, useBoards } from "@/hooks/useBoards";
+import { useRewards } from "@/hooks/useRewards";
 import { useOpened } from "@/hooks/useOpened";
 import { useNotes } from "@/hooks/useNotes";
 import { readPrefs } from "@/lib/narration/prefs";
@@ -65,6 +66,15 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const [saving, setSaving] = useState(false);
   const [explain, setExplain] = useState<ExplainRequest | null>(null);
   const [narrowView, setNarrowView] = useState<"page" | "text">("text");
+
+  // A page counts as read when it was open for a while and the next one follows. Skimming past earns nothing.
+  const { award } = useRewards();
+  const reading = useRef({ page: pageNumber, since: Date.now() });
+  useEffect(() => {
+    const was = reading.current;
+    reading.current = { page: pageNumber, since: Date.now() };
+    if (pageNumber === was.page + 1 && Date.now() - was.since > 15_000) award("page", `page:${book.id}:${was.page}`, 1, true);
+  }, [pageNumber, book.id, award]);
 
   const go = useCallback((n: number) => setPageNumber(Math.min(Math.max(1, n), pageCount)), [pageCount]);
 

@@ -11,6 +11,7 @@ import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/providers/ThemeProvider";
 import { Page } from "./AppShell";
+import LookSettings from "./LookSettings";
 import { useWorkspace } from "./Workspace";
 
 export default function SettingsPage() {
@@ -31,7 +32,7 @@ export default function SettingsPage() {
     if (patch.device) kokoro().setDevice(patch.device);
   };
   return (
-    <Page title="Settings" intro="Voice and reading choices are kept on this device.">
+    <Page title="Settings" intro="Make it yours. Voice and reading choices are kept on this device.">
       <div className="max-w-2xl space-y-6">
         <Group title="Listening">
           <Row label="Narrator"><select aria-label="Narrator" className="field w-40" value={prefs?.voice ?? "af_heart"} onChange={(e) => change({ voice: e.target.value as VoiceId })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></Row>
@@ -43,6 +44,7 @@ export default function SettingsPage() {
           <Row label="Read new books with" hint="You can switch at any time inside a book."><select aria-label="Read new books with" className="field w-40" value={prefs?.method ?? "standard"} onChange={(e) => change({ method: e.target.value as Prefs["method"] })}><option value="ebook">Ebook</option><option value="standard">Standard</option><option value="gemini">Gemini AI</option></select></Row>
           <Row label="Appearance"><select aria-label="Appearance" className="field w-40" value={theme} onChange={(e) => e.target.value !== theme && toggle()}><option value="dark">Dark</option><option value="light">Light</option></select></Row>
         </Group>
+        <LookSettings />
         <Group title="Account">
           <Row label={person.name} hint={person.email}><button className="btn" onClick={async () => (await createClient().auth.signOut(), await forgetOffline(), router.push("/login"), router.refresh())}>Sign out</button></Row>
         </Group>

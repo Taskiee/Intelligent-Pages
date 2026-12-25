@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { forgetStudyState, putStudyState, useStudyReady, useStudyState } from "@/lib/study/store";
+import { useQuizRewards } from "./useQuizRewards";
 import { useReview } from "./useReview";
 import { playQuiz, quizAnswered, quizScore, type QuizMode, type SavedQuiz } from "./useQuiz";
 
@@ -48,6 +49,7 @@ export function useSession(id: string) {
   const ready = useStudyReady("global", keyOf(id));
   const [sessions, setSessions] = useStudyState<Session[]>("global", "quizSessions", NONE);
   const { add: revise } = useReview();
+  const reward = useQuizRewards();
   const session = sessions.find((s) => s.id === id) ?? null;
   const update = (next: SavedQuiz) => {
     setQuiz(next);
@@ -56,6 +58,7 @@ export function useSession(id: string) {
       setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, ...summary(next), at: new Date().toISOString() } : s)));
   };
   const finish = (done: SavedQuiz) => {
+    reward(done);
     revise(done.questions.filter((q) => done.answers[q.id] !== q.correctIndex).map((q) => ({ question: q.prompt, answer: q.options[q.correctIndex], source: session?.title ?? "Your quiz", bookId: session?.bookId, page: q.page })));
     return done;
   };

@@ -23,7 +23,7 @@ export function ContinueCard({ book }: { book: Book }) {
   const { openedAt } = useWorkspace();
   const pct = percentRead(book.last_page, book.page_count);
   return (
-    <article className="card flex items-start gap-5 p-5">
+    <article className="card lift flex items-start gap-5 p-5">
       <Cover book={book} className="h-[150px] w-[106px] shrink-0 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col">
         <h3 title={book.title} className="line-clamp-2 break-words text-[17px] font-semibold leading-snug">{book.title}</h3>
@@ -45,7 +45,7 @@ export function BookCard({ book }: { book: Book }) {
   const favorite = isFavorite(book.id);
   const round = "flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900/85 text-white hover:bg-neutral-900";
   return (
-    <li className="card relative p-3.5">
+    <li className="card lift relative p-3.5 focus-within:z-10">
       <Link href={`/book/${book.id}`} className="block rounded-md">
         <Cover book={book} wide className="aspect-[16/10] w-full rounded-md" />
         <h3 title={book.title} className="mt-3.5 truncate font-semibold">{book.title}</h3>

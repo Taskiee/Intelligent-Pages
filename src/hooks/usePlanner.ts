@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useNow, useTasks } from "@/hooks/useStudyClock";
+import { useRewards } from "@/hooks/useRewards";
 import { overdue, prune, repeatDays, type Repeat } from "@/lib/study/plan";
 import { checkMinutes, checkNewTask, checkStartTask, dayKey, newCountdown, pauseCountdown, resetCountdown, startCountdown, type StudyTask } from "@/lib/study/rules";
 
@@ -22,10 +23,14 @@ export function useToday() {
 /** Changes to one item, shared by the planner and the bell so both always agree. */
 export function useTaskActions() {
   const [, setTasks] = useTasks();
+  const { award } = useRewards();
   const patch = (id: string, fn: (t: StudyTask) => StudyTask) => setTasks((prev) => (prev.some((t) => t.id === id) ? prev.map((t) => (t.id === id ? fn(t) : t)) : prev));
   return {
     patch,
-    finish: (id: string) => patch(id, (t) => ({ ...pauseCountdown(t, Date.now()), done: true, cancelled: undefined })),
+    finish: (id: string) => {
+      patch(id, (t) => ({ ...pauseCountdown(t, Date.now()), done: true, cancelled: undefined }));
+      award("task", `task:${id}`);
+    },
     cancel: (id: string) => patch(id, (t) => ({ ...pauseCountdown(t, Date.now()), done: false, cancelled: true })),
     /** Back to not done, whether it was finished or cancelled. */
     reopen: (id: string) => patch(id, (t) => ({ ...(t.done ? resetCountdown(t) : t), cancelled: undefined })),
