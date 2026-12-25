@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { toast } from "@/components/ui/Toasts";
 import { useCovers } from "@/hooks/useCovers";
 import { useOpened } from "@/hooks/useOpened";
+import { forgetBook } from "@/lib/offline";
 import { bookBoardId, type BoardMeta } from "@/hooks/useBoards";
 import { createClient } from "@/lib/supabase/client";
 import { useStudyState } from "@/lib/study/store";
@@ -79,6 +80,7 @@ export default function WorkspaceProvider({ person, initialBooks, initialFailed,
       setRows((prev) => prev.filter((b) => b.id !== book.id));
       setBoards((prev) => prev.filter((b) => b.id !== bookBoardId(book.id)));
       await supabase.storage.from("books").remove([book.storage_path]);
+      void forgetBook(book.storage_path);
     },
   }), [person, books, failed, refresh, opened, favorites, setFavorites, setBoards]);
 

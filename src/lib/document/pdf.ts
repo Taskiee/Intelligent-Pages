@@ -2,6 +2,7 @@
 
 import * as pdfjsLib from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy, TextItem } from "pdfjs-dist/types/src/display/api";
+import { damagedHindi } from "@/lib/narration/language";
 import { ensurePdfWorker } from "@/lib/pdf/pdfWorker";
 import type { DocElement, OutlineItem } from "./model";
 import { structurePage, type Rect, type TextFragment } from "./pdfStructure";
@@ -25,7 +26,7 @@ export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
 }
 
 /** Turns one PDF page into structured elements. `charCount` near zero means it is a scan. */
-export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<{ elements: DocElement[]; charCount: number }> {
+export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<{ elements: DocElement[]; charCount: number; damaged: boolean }> {
   const page = await pdf.getPage(pageNumber);
   const viewport = page.getViewport({ scale: 1 });
   const [content, graphics] = await Promise.all([page.getTextContent(), readGraphics(page, viewport.transform as Matrix)]);
@@ -38,12 +39,31 @@ export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Pr
     const size = Math.hypot(m[2], m[3]);
     if (size < 2 || Math.abs(m[1]) > Math.abs(m[0])) continue; // sideways text, e.g. watermarks and chart axes
     fragments.push({
-      str: item.str, x: m[4], y: m[5], w: item.width, size,
+      // Letters the file has no code for. The database refuses them too.
+      // eslint-disable-next-line no-control-regex
+      str: item.str.replace(/\u0000/g, ""), x: m[4], y: m[5], w: item.width, size,
       bold: isBold(page, item.fontName),
     });
   }
   const elements = structurePage(pageNumber, fragments, graphics.images, graphics.vectors, viewport.width, viewport.height);
-  return { elements, charCount: fragments.reduce((n, f) => n + f.str.trim().length, 0) };
+  const damaged = damagedHindi(content.items.map((i) => ("str" in i ? i.str : "")).join(""));
+  return { elements, damaged, charCount: damaged ? 0 : fragments.reduce((n, f) => n + f.str.trim().length, 0) };
+}
+
+/** A page's words only, without working out its layout. Quick enough to run over a whole book. */
+export async function readPdfText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
+  const page = await pdf.getPage(pageNumber);
+  const { items } = await page.getTextContent();
+  let y: number | null = null;
+  const text = items.map((raw) => {
+    if (!("str" in raw)) return "";
+    const item = raw as TextItem;
+    const gap = y !== null && Math.abs(item.transform[5] - y) > 2 ? "\n" : "";
+    if (item.str.trim()) y = item.transform[5];
+    return gap + item.str + (item.hasEOL ? "\n" : "");
+  }).join("");
+  // eslint-disable-next-line no-control-regex
+  return damagedHindi(text) ? "" : text.replace(/\u0000/g, "");
 }
 
 function isBold(page: PDFPageProxy, fontName: string) {

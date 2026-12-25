@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { mergeCopies } from "./merge";
 
 /**
  * Study data shared by every panel, saved on this device at once and to the
@@ -12,6 +13,14 @@ type Entry = {
   value: unknown;
   updatedAt: number;
   loaded: boolean;
+  /** The account copy couldn't be reached, so edits are kept to be merged into it later. */
+  offline?: boolean;
+  /** When the copy on this device was last changed before those edits. */
+  localAt?: number;
+  /** The last save didn't reach the account. */
+  unsaved?: boolean;
+  /** Date of the account copy that this one was last the same as. */
+  synced?: number;
   /** The account copy has arrived, or can't. Until then edits are queued so they land on top of it. */
   ready: boolean;
   queued: unknown[];
@@ -42,30 +51,53 @@ function getEntry<T>(scope: string, key: string, initial: T): Entry {
   return e;
 }
 
+function keepHere(e: Entry) {
+  try {
+    localStorage.setItem(storageKey(e.scope, e.key), JSON.stringify({ value: e.value, updatedAt: e.updatedAt, synced: e.synced }));
+  } catch {
+    // Too big for this browser's storage (large sketches). The account copy still saves.
+  }
+}
+
 async function load(e: Entry) {
   if (e.loaded || !owner) return;
   e.loaded = true;
   try {
-    const raw = localStorage.getItem(storageKey(e.scope, e.key));
+    const raw = e.offline ? null : localStorage.getItem(storageKey(e.scope, e.key));
     if (raw) {
-      const saved = JSON.parse(raw) as { value: unknown; updatedAt: number };
+      const saved = JSON.parse(raw) as { value: unknown; updatedAt: number; synced?: number };
       e.value = saved.value;
       e.updatedAt = saved.updatedAt;
+      e.synced = saved.synced;
       e.listeners.forEach((l) => l());
     }
   } catch {
     // Unreadable local copy. The account copy below replaces it.
   }
-  const localAt = e.updatedAt;
+  const localAt = e.localAt ?? e.updatedAt;
   const { data, error } = await createClient().from("study_state").select("value, updated_at").eq("scope", e.scope).eq("key", e.key).maybeSingle();
-  if (error) console.warn(`[study] ${e.key} is only saved on this device:`, error.message);
+  if (error) {
+    console.warn(`[study] ${e.key} is only saved on this device:`, error.message);
+    // Show what's here, and keep collecting edits until the account answers.
+    Object.assign(e, { offline: true, localAt, ready: true });
+    e.listeners.forEach((l) => l());
+    return;
+  }
+  e.offline = false;
+  e.localAt = undefined;
   const remote = data ? Date.parse(data.updated_at) : 0;
   const edits = e.queued;
   if (data && remote > localAt) {
     // Something was changed while this loaded: redo it on the newer copy.
     e.value = edits.reduce((v: unknown, edit) => (typeof edit === "function" ? edit(v) : edit), data.value);
     e.updatedAt = edits.length ? Date.now() : remote;
+  } else if (data && e.synced !== undefined && remote > e.synced) {
+    // Changed here without a connection, and on another device since.
+    e.value = mergeCopies(e.key, e.value, data.value);
+    e.updatedAt = Date.now();
   }
+  if (data) e.synced = remote;
+  if (data) keepHere(e);
   e.ready = true;
   e.queued = [];
   e.listeners.forEach((l) => l());
@@ -77,6 +109,7 @@ function save(e: Entry, delay: number) {
   e.timer = setTimeout(async () => {
     e.timer = null;
     if (!owner) return;
+    const at = e.updatedAt;
     const { error } = await createClient().from("study_state").upsert(
       {
         user_id: owner, scope: e.scope, key: e.key, book_id: e.scope === "global" ? null : e.scope,
@@ -84,6 +117,11 @@ function save(e: Entry, delay: number) {
       },
       { onConflict: "user_id,scope,key" }
     );
+    e.unsaved = !!error;
+    if (!error) {
+      e.synced = at;
+      keepHere(e);
+    }
     if (error) console.warn(`[study] ${e.key} is only saved on this device:`, error.message);
   }, delay);
 }
@@ -100,19 +138,23 @@ export function useStudyState<T>(scope: string, key: string, initial: T): [T, (n
   const set = useCallback((next: T | ((prev: T) => T)) => {
     const resolved = typeof next === "function" ? (next as (p: T) => T)(entry.value as T) : next;
     if (resolved === entry.value) return;
-    if (!entry.ready) entry.queued.push(next);
+    if (!entry.ready || entry.offline) entry.queued.push(next);
     entry.value = resolved;
     entry.updatedAt = Date.now();
-    try {
-      localStorage.setItem(storageKey(entry.scope, entry.key), JSON.stringify({ value: resolved, updatedAt: entry.updatedAt }));
-    } catch {
-      // Too big for this browser's storage (large sketches). The account copy still saves.
-    }
+    keepHere(entry);
     entry.listeners.forEach((l) => l());
-    if (entry.ready) save(entry, 900);
+    if (entry.ready && !entry.offline) save(entry, 900);
   }, [entry]);
   return [value, set];
 }
+
+if (typeof window !== "undefined")
+  window.addEventListener("online", () => entries.forEach((e) => {
+    if (e.offline) {
+      e.loaded = false;
+      void load(e);
+    } else if (e.unsaved) save(e, 0);
+  }));
 
 /** False until the saved copy has loaded, so a page doesn't flash "nothing here". */
 export function useStudyReady(scope: string, key: string): boolean {
@@ -124,11 +166,7 @@ export function useStudyReady(scope: string, key: string): boolean {
 export function putStudyState(scope: string, key: string, value: unknown) {
   const e = getEntry<unknown>(scope, key, value);
   Object.assign(e, { value, updatedAt: Date.now(), loaded: true, ready: true, queued: [] });
-  try {
-    localStorage.setItem(storageKey(scope, key), JSON.stringify({ value, updatedAt: e.updatedAt }));
-  } catch {
-    // The account copy still saves.
-  }
+  keepHere(e);
   e.listeners.forEach((l) => l());
   save(e, 0);
 }

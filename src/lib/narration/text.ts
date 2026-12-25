@@ -1,4 +1,5 @@
 import type { DocElement } from "@/lib/document/model";
+import { sentenceLang, type Lang } from "./language";
 
 /** One thing the narrator says: a sentence, a table row or an equation. */
 export type Utterance = {
@@ -11,6 +12,8 @@ export type Utterance = {
   end: number;
   /** What Kokoro is asked to say. */
   spoken: string;
+  /** The language to say it in. English when missing. */
+  lang?: Lang;
   /** Visuals to bring into view while this is spoken. */
   focusIds: string[];
 };
@@ -24,7 +27,7 @@ const ABBREVIATION = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|cf|al|
 export function sentenceSpans(text: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   let start = 0;
-  const re = /[.!?…]+["'”’)\]]*(?=\s|$)/g;
+  const re = /[.!?…।॥]+["'”’)\]]*(?=\s|$)/g;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const end = m.index + m[0].length;
     const soFar = text.slice(start, end);
@@ -91,6 +94,9 @@ export function speakable(text: string): string {
     .trim();
 }
 
+/** For other languages, only clean up. The voice reads numbers and signs in its own language. */
+const plain = (text: string) => text.replace(/^[•◦▪‣●○■]\s*/, "").replace(/\[\d+(?:[,–-]\s?\d+)*\]/g, "").replace(/https?:\/\/\S+/g, "").replace(/₹\s?([\d,.]+)/g, "$1 रुपये").replace(/\s+/g, " ").trim();
+
 /** Reads an equation the way a teacher would: m = (1+c)/(r+c) → "m equals 1 plus c, all over r plus c". */
 export function speakEquation(source: string): string {
   let t = source.replace(/\(\d+(?:\.\d+)*\)\s*$/, "").trim();
@@ -112,11 +118,13 @@ export function speakEquation(source: string): string {
 }
 
 /** Everything to narrate on a page, in reading order. */
-export function pageUtterances(page: number, elements: DocElement[]): Utterance[] {
+export function pageUtterances(page: number, elements: DocElement[], book: Lang = "en"): Utterance[] {
+  const say = (text: string) => (sentenceLang(text, book) === "en" ? speakable(text) : plain(text));
   const out: Utterance[] = [];
   const add = (e: DocElement, part: number, start: number, end: number, spoken: string, focusIds: string[] = []) => {
     if (!/[\p{L}\p{N}]/u.test(spoken)) return;
-    out.push({ key: `${e.id}:${part}`, elementId: e.id, page, part, start, end, spoken, focusIds });
+    const lang = e.type === "equation" ? "en" : sentenceLang(spoken, book);
+    out.push({ key: `${e.id}:${part}`, elementId: e.id, page, part, start, end, spoken, focusIds, ...(lang === "en" ? {} : { lang }) });
   };
   elements.forEach((e) => {
     if (e.type === "furniture" || e.type === "figure") return;
@@ -126,8 +134,8 @@ export function pageUtterances(page: number, elements: DocElement[]): Utterance[
       e.rows.forEach((row, r) => {
         const spoken =
           header && r > 0
-            ? row.map((c, i) => (c ? (i === 0 ? speakable(c) : `${header[i] ? `${speakable(header[i])}: ` : ""}${speakable(c)}`) : "")).filter(Boolean).join(", ")
-            : row.filter(Boolean).map(speakable).join(", ");
+            ? row.map((c, i) => (c ? (i === 0 ? say(c) : `${header[i] ? `${say(header[i])}: ` : ""}${say(c)}`) : "")).filter(Boolean).join(", ")
+            : row.filter(Boolean).map(say).join(", ");
         // Very wide rows still have to fit one Kokoro request.
         const pieces = sentenceSpans(spoken);
         pieces.forEach((p, i) => add(e, r * 100 + i, r, r, `${spoken.slice(p.start, p.end)}${i === pieces.length - 1 ? "." : ""}`));
@@ -137,8 +145,8 @@ export function pageUtterances(page: number, elements: DocElement[]): Utterance[
     sentenceSpans(e.text).forEach((s, i) => {
       const display = e.text.slice(s.start, s.end);
       const refs = e.type === "caption" ? (e.linkedId ? [e.linkedId] : []) : (e.refs ?? []).filter((id) => mentions(display, id, elements));
-      let spoken = speakable(display);
-      if (e.type === "heading" && !/[.!?:]$/.test(spoken)) spoken += ".";
+      let spoken = say(display);
+      if (e.type === "heading" && !/[.!?:।]$/.test(spoken)) spoken += ".";
       add(e, i, s.start, s.end, spoken, refs);
     });
   });

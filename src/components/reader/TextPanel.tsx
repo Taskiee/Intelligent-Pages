@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Lightbulb, NotebookPen, Shapes, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AArrowDown, AArrowUp, Highlighter, Lightbulb, NotebookPen, Shapes, Volume2 } from "lucide-react";
 import type { BookDocument } from "@/lib/document/book";
 import { METHODS, type DocElement, type ExtractionMethod } from "@/lib/document/model";
 import { pageUtterances, type Utterance } from "@/lib/narration/text";
 import type { Improving, PageState } from "@/hooks/useBook";
 import { useFollow } from "@/hooks/useFollow";
+import type { Marks } from "@/hooks/useMarks";
+import { usePaint, wordsBefore } from "@/hooks/usePaint";
+import { overlaps } from "@/lib/document/marks";
+import type { Lang } from "@/lib/narration/language";
+import { TEXT_SIZES, readPrefs, savePrefs } from "@/lib/narration/prefs";
 import { cn } from "@/lib/utils";
 import FigureCrop from "./FigureCrop";
 import ImproveStatus from "./ImproveStatus";
@@ -27,10 +32,14 @@ type Props = {
   onExplain: (text: string) => void;
   onSketch?: (text: string) => void;
   roomy?: boolean;
+  lang: Lang;
+  marks: Marks;
+  /** Words to point out after a search or from the side panel. */
+  find: { page: number; text: string; id: number } | null;
 };
 
 export default function TextPanel(props: Props) {
-  const { doc, pageNumber, state, method, improving, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy } = props;
+  const { doc, pageNumber, state, method, improving, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy, lang, marks, find } = props;
   const { page, progress, error, retry, better, adopt } = state;
   const active = current?.page === pageNumber ? current : null;
   const scroller = useFollow<HTMLDivElement>(active ? `[data-key="${active.key}"]` : null, speaking);
@@ -38,9 +47,34 @@ export default function TextPanel(props: Props) {
 
   const byElement = useMemo(() => {
     const map = new Map<string, Utterance[]>();
-    if (page) pageUtterances(pageNumber, page.elements).forEach((u) => map.set(u.elementId, [...(map.get(u.elementId) ?? []), u]));
+    if (page) pageUtterances(pageNumber, page.elements, lang).forEach((u) => map.set(u.elementId, [...(map.get(u.elementId) ?? []), u]));
     return map;
-  }, [page, pageNumber]);
+  }, [page, pageNumber, lang]);
+
+  const article = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(1);
+  useEffect(() => setSize(readPrefs().textSize), []);
+  const resize = (by: number) => {
+    const next = Math.min(TEXT_SIZES.length - 1, Math.max(0, size + by));
+    setSize(next);
+    savePrefs({ textSize: next });
+  };
+  const here = useMemo(() => marks.highlights.filter((h) => h.page === pageNumber), [marks.highlights, pageNumber]);
+  // The sentence being read is drawn differently, which can replace the text on the page.
+  const redraw = `${page?.elements.length}:${active?.key}:${byElement.size}:${page?.source}`;
+  usePaint(article, "marked", here, redraw + (page ? "" : "-"));
+  const pointed = useMemo(() => (find?.page === pageNumber && page ? [{ text: find.text }] : []), [find, pageNumber, page]);
+  usePaint(article, "found", pointed, redraw);
+  useEffect(() => {
+    if (!find || find.page !== pageNumber || !page) return;
+    const id = requestAnimationFrame(() => {
+      const range = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights?.get("found");
+      const box = scroller.current;
+      const first = range && Array.from(range)[0];
+      if (first && box) box.scrollTo({ top: box.scrollTop + first.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3 });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [find, pageNumber, page, scroller]);
 
   // Swap in the improved version only when it can't disturb anyone: nothing playing, nothing selected, still at the top.
   const listening = !!active;
@@ -50,7 +84,7 @@ export default function TextPanel(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [better]);
 
-  const [selection, setSelection] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [selection, setSelection] = useState<{ text: string; before: string; x: number; y: number } | null>(null);
   useEffect(() => {
     const read = () => {
       const s = window.getSelection();
@@ -59,13 +93,20 @@ export default function TextPanel(props: Props) {
       if (!s || !box || !text || !s.anchorNode || !box.contains(s.anchorNode)) return setSelection(null);
       const r = s.getRangeAt(0).getBoundingClientRect();
       const b = box.getBoundingClientRect();
-      setSelection({ text, x: Math.min(Math.max(r.left + r.width / 2 - b.left, 130), b.width - 130), y: r.bottom - b.top + box.scrollTop + 8 });
+      setSelection({ text, before: article.current ? wordsBefore(article.current, s.getRangeAt(0)) : "", x: Math.min(Math.max(r.left + r.width / 2 - b.left, 170), Math.max(170, b.width - 170)), y: r.bottom - b.top + box.scrollTop + 8 });
     };
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
   }, [scroller]);
   const act = (fn: (t: string) => void) => () => {
     if (selection) fn(selection.text);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const already = selection ? here.find((h) => overlaps(h, pageNumber, selection.text) && h.text.length >= selection.text.length) : undefined;
+  const mark = () => {
+    if (already) marks.removeHighlight(already.id);
+    else if (selection) marks.highlight(pageNumber, selection.text, selection.before);
     window.getSelection()?.removeAllRanges();
   };
 
@@ -80,22 +121,24 @@ export default function TextPanel(props: Props) {
 
   return (
     <section aria-label="Extracted text" className="relative flex h-full min-h-0 flex-col bg-panel">
-      {doc.pdf && (
-        <div className="flex items-center gap-2 border-b border-line px-4 py-1.5 text-sm">
-          <div role="group" aria-label="Text version" className="flex shrink-0 rounded-md border border-line p-0.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-1.5 text-sm">
+          {doc.pdf && <div role="group" aria-label="Text version" className="flex shrink-0 rounded-md border border-line p-0.5">
             {(["standard", "ebook", "gemini"] as const).map((m) => (
               <button key={m} aria-pressed={method === m} onClick={() => onMethod(m)} title={METHODS[m].hint} className={cn("rounded px-2.5 py-1 font-medium transition-colors", method === m ? "bg-accent text-on-accent" : "text-muted hover:text-ink")}>
                 {METHODS[m].name}
               </button>
             ))}
+          </div>}
+          <div className="flex shrink-0">
+            <button className="btn btn-quiet btn-icon min-h-8" onClick={() => resize(-1)} disabled={size === 0} aria-label="Smaller text" title="Smaller text"><AArrowDown size={18} /></button>
+            <button className="btn btn-quiet btn-icon min-h-8" onClick={() => resize(1)} disabled={size === TEXT_SIZES.length - 1} aria-label="Larger text" title="Larger text"><AArrowUp size={18} /></button>
           </div>
           <div className="ml-auto min-w-0 text-right text-muted">
             {better ? <button className="link" onClick={adopt}>Show the improved page</button> : <ImproveStatus improving={improving} pageNumber={pageNumber} />}
           </div>
         </div>
-      )}
       <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto [container-type:inline-size]">
-        <div className={cn("py-6 font-serif leading-[1.7]", roomy ? "px-[clamp(1.25rem,5cqw,5rem)] text-lg" : "mx-auto max-w-[42rem] px-6 text-[17px]")}>
+        <div ref={article} lang={lang} style={{ fontSize: TEXT_SIZES[size] + (roomy ? 1 : 0) }} className={cn("py-6 font-serif leading-[1.7]", roomy ? "px-[clamp(1.25rem,5cqw,5rem)]" : "mx-auto max-w-[42em] px-6")}>
           {progress && (
             <div role="status" className="font-sans text-sm">
               <p className="font-medium">
@@ -132,13 +175,15 @@ export default function TextPanel(props: Props) {
         </div>
         {selection && !capturing && (
           <div onMouseDown={(e) => e.preventDefault()} className="absolute z-20 flex -translate-x-1/2 rounded-md border border-line bg-raised font-sans shadow-lg" style={{ left: selection.x, top: selection.y }}>
+            <button className="btn btn-quiet" onClick={mark}><Highlighter size={16} /> {already ? "Unmark" : "Highlight"}</button>
             <button className="btn btn-quiet" onClick={act(onCapture)}><NotebookPen size={16} /> Note</button>
             <button className="btn btn-quiet" onClick={act(onExplain)}><Lightbulb size={16} /> Explain</button>
             {onSketch && <button className="btn btn-quiet" onClick={act(onSketch)}><Shapes size={16} /> Sketch</button>}
           </div>
         )}
         {selection && capturing && (
-          <div onMouseDown={(e) => e.preventDefault()} className="absolute z-20 -translate-x-1/2" style={{ left: selection.x, top: selection.y }}>
+          <div onMouseDown={(e) => e.preventDefault()} className="absolute z-20 flex -translate-x-1/2 gap-1.5" style={{ left: selection.x, top: selection.y }}>
+            <button className="btn bg-raised font-sans shadow-lg" onClick={mark}><Highlighter size={16} /> {already ? "Unmark" : "Highlight"}</button>
             <button className="btn btn-primary font-sans shadow-lg" onClick={act(onCapture)}><NotebookPen size={16} /> Add to notes</button>
           </div>
         )}

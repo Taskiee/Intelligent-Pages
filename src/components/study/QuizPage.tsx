@@ -135,7 +135,7 @@ function SessionView({ id }: { id: string }) {
         </>
       ) : (
         <div className="card p-5 sm:p-8">
-          <QuizResults quiz={quiz} note={missed ? `You missed ${missed}.` : "All of them. Well done."} onClose={close} onGo={onGo}>
+          <QuizResults quiz={quiz} note={missed ? `You missed ${missed}. They come back in Cards for revision.` : "All of them. Well done."} onClose={close} onGo={onGo}>
             <div className="mt-5"><ModePicker mode={mode} onMode={setMode} /></div>
             <div className="mt-4 flex flex-wrap gap-2">
               <button className="btn btn-primary" onClick={() => again()}>Take it again</button>

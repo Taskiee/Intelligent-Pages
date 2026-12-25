@@ -35,6 +35,8 @@ type Options = {
   loadPage: (page: number) => Promise<Utterance[]>;
   /** Called when narration itself moves to another page. */
   onPage: (page: number) => void;
+  /** The sleep timer has stopped playback. */
+  onSleep?: () => void;
   voice: VoiceId;
   speed: number;
   createUrl?: (b: Blob) => string;
@@ -68,6 +70,7 @@ export class NarrationPlayer {
   private upcoming: { page: number; list: Utterance[] } | null = null;
   private loadedKey: string | null = null;
   private disposed = false;
+  private sleepAt: number | "page" | null = null;
 
   constructor(private o: Options) {
     this.snap = { status: "stopped", buffering: false, page: 0, index: 0, current: null, voice: o.voice, speed: o.speed, error: null };
@@ -94,7 +97,7 @@ export class NarrationPlayer {
   setPage(page: number, list: Utterance[]) {
     if (page === this.snap.page) {
       // Same page, new text (for example, switched to Gemini extraction).
-      const same = list.length === this.list.length && list.every((u, i) => u.key === this.list[i].key && u.spoken === this.list[i].spoken);
+      const same = list.length === this.list.length && list.every((u, i) => u.key === this.list[i].key && u.spoken === this.list[i].spoken && u.lang === this.list[i].lang);
       if (same) return;
     }
     const playing = this.snap.status === "playing";
@@ -183,6 +186,11 @@ export class NarrationPlayer {
     if (wasPlaying) void this.playFrom(this.snap.index);
   }
 
+  /** Pauses at a clock time, at the end of the sentence being read, or once this page is finished. */
+  sleep(at: number | "page" | null) {
+    this.sleepAt = at;
+  }
+
   retry() {
     void this.playFrom(this.snap.index);
   }
@@ -199,7 +207,7 @@ export class NarrationPlayer {
 
   private clipKey(index: number, page = this.snap.page, list = this.list) {
     const u = list[index];
-    return u ? `${this.snap.voice}|${page}|${u.key}|${u.spoken}` : "";
+    return u ? `${this.snap.voice}|${u.lang ?? "en"}|${page}|${u.key}|${u.spoken}` : "";
   }
   private lengthOf(index: number) {
     return this.clips.get(this.clipKey(index))?.seconds ?? Math.max(0.6, this.list[index].spoken.length / CHARS_PER_SECOND);
@@ -265,6 +273,16 @@ export class NarrationPlayer {
   private async step() {
     if (!this.loadedKey) return; // the silent clip that unlocks audio on phones
     if (this.snap.status !== "playing") return;
+    const last = this.snap.index + 1 >= this.list.length;
+    if (this.sleepAt !== null && (this.sleepAt === "page" ? last : Date.now() >= this.sleepAt)) {
+      this.sleepAt = null;
+      this.halt();
+      // Ready to carry on from the next sentence, or the next page.
+      this.set({ status: "paused", buffering: false, ...(last ? {} : { index: this.snap.index + 1 }) });
+      if (last && this.snap.page < this.o.pageCount) await this.nextPage(false);
+      this.o.onSleep?.();
+      return;
+    }
     if (this.snap.index + 1 < this.list.length) return this.playFrom(this.snap.index + 1, 0, true, true);
     if (this.snap.page < this.o.pageCount) return this.nextPage(true);
     this.stop();
@@ -298,7 +316,7 @@ export class NarrationPlayer {
     }
     const running = this.jobs.get(key);
     if (running) return running;
-    const job = this.o.engine.speak(list[index].spoken, this.snap.voice).then(({ blob, seconds }) => {
+    const job = this.o.engine.speak(list[index].spoken, this.snap.voice, list[index].lang).then(({ blob, seconds }) => {
       const clip = { url: (this.o.createUrl ?? URL.createObjectURL)(blob), seconds };
       if (this.disposed) this.revoke(clip.url);
       else {

@@ -6,7 +6,10 @@ import type { Book } from "@/lib/types/database.types";
 import type { FlowBook } from "./flow";
 import { PageError, type AiMethod, type ImproverSource } from "./improver";
 import type { BookFormat, DocElement, DocPage, ExtractionMethod, OutlineItem } from "./model";
+import type { Lang } from "@/lib/narration/language";
+import { keepBook, keepText, keptBook, keptText } from "@/lib/offline";
 import { pageToText } from "./model";
+import { cleanText, type PageText } from "./search";
 import { applyTidy, isTextual, tidyLines, type TidyBlock } from "./tidy";
 
 type Supabase = ReturnType<typeof createClient>;
@@ -60,9 +63,11 @@ async function ask<T>(url: string, body: unknown, busy: string): Promise<T> {
 /** An open book: hands out structured pages, reading and caching each one once per method. */
 export class BookDocument implements ImproverSource {
   readonly pageCount: number;
+  /** The language scanned pages are read in. */
+  lang: Lang = "en";
   outline: OutlineItem[] = [];
   private cache = new Map<string, Promise<LoadedPage>>();
-  private native = new Map<number, Promise<{ elements: DocElement[]; charCount: number }>>();
+  private native = new Map<number, Promise<{ elements: DocElement[]; charCount: number; damaged: boolean }>>();
   /** Pages AI has finished, by method and number. Null means none is saved. */
   private improved = new Map<string, Promise<LoadedPage | null>>();
   /** Pages already shown with their own text. They stay that way until `adopt`, so nothing changes mid-sentence. */
@@ -76,8 +81,11 @@ export class BookDocument implements ImproverSource {
 
   /** `file` skips the download when the book was uploaded a moment ago. */
   static async open(book: Book, supabase: Supabase, file?: Blob): Promise<BookDocument> {
-    const { data, error } = file ? { data: file, error: null } : await supabase.storage.from("books").download(book.storage_path);
-    if (error || !data) throw new Error("The book file couldn't be downloaded. Check your connection and try again.");
+    // A copy on this device opens at once, and without a connection.
+    const kept = file ?? (await keptBook(book.storage_path));
+    const { data, error } = kept ? { data: kept, error: null } : await supabase.storage.from("books").download(book.storage_path);
+    if (data && !file) void keepBook(book.storage_path, data);
+    if (error || !data) throw new Error(typeof navigator !== "undefined" && !navigator.onLine ? "You're offline, and this book isn't saved on this device yet. Open it once while you're connected." : "The book file couldn't be downloaded. Check your connection and try again.");
     const { pdf, flow, pageCount } = await openDocument(book.format ?? "pdf", data, () => fetchDocText(book.storage_path));
     return new BookDocument(book, pdf, flow, pageCount, supabase);
   }
@@ -132,6 +140,66 @@ export class BookDocument implements ImproverSource {
     this.held.delete(`${method}:${n}`);
   }
 
+  private langChosen = false;
+  /** Reads scanned pages in another language from now on. Null is automatic: English, or Hindi where the page shows it. */
+  setLang(choice: Lang | null): boolean {
+    this.langChosen = choice !== null;
+    const lang = choice ?? "en";
+    if (lang === this.lang) return false;
+    this.lang = lang;
+    this.cache.clear();
+    this.held.clear();
+    Array.from(this.improved.keys()).filter((k) => k.startsWith("ebook:")).forEach((k) => this.improved.delete(k));
+    this.texts = null;
+    return true;
+  }
+  /** Whether saved scanned text was read in the right language. */
+  private rightLang = (elements: DocElement[] | undefined, source: string) => this.langFits(elements?.find((e) => e.lang)?.lang, source);
+  private langFits = (read: string | null | undefined, source: string) => source !== "ocr" || (read ?? "en") === this.lang || (!this.langChosen && read === "hi");
+
+  // ── The whole book, for search and questions ───────────────────────────────
+
+  private texts: Promise<{ pages: PageText[]; unread: number }> | null = null;
+  private textsAt = 0;
+  /** Every page's words. Scanned pages count once they've been read; `unread` says how many haven't. */
+  allText(onProgress?: (done: number) => void): Promise<{ pages: PageText[]; unread: number }> {
+    // Scans are read while the book is open, so an old answer may be missing some.
+    if (this.texts && Date.now() - this.textsAt > 15_000) {
+      const old = this.texts;
+      this.texts = old.then((t) => (t.unread ? this.gather(onProgress) : t));
+      this.textsAt = Date.now();
+    }
+    if (!this.texts) {
+      this.textsAt = Date.now();
+      this.texts = this.gather(onProgress);
+      this.texts.catch(() => (this.texts = null));
+    }
+    return this.texts;
+  }
+  private printed = new Map<number, string>();
+  private async gather(onProgress?: (done: number) => void) {
+    if (this.flow) return { pages: this.flow.pages.map((p) => ({ page: p.pageNumber, text: cleanText(pageToText(p.elements)) })), unread: 0 };
+    const scans: number[] = [];
+    const { readPdfText } = await import("./pdf");
+    for (let n = 1; n <= this.pageCount; n++) {
+      if (!this.printed.has(n)) this.printed.set(n, await readPdfText(this.pdf!, n).catch(() => ""));
+      if (this.printed.get(n)!.replace(/\s/g, "").length < SCAN_CHARS) scans.push(n);
+      if (n % 5 === 0) onProgress?.(n);
+    }
+    const found = new Map<number, string>();
+    if (scans.length) {
+      const { data } = await this.supabase.from("page_text").select("page_number, content, method").eq("book_id", this.book.id).neq("source", "native");
+      data?.forEach((r) => (r.method === "gemini" || !found.has(r.page_number)) && r.content.trim() && found.set(r.page_number, r.content));
+      // Read a moment ago and not saved, for example without a connection.
+      for (const n of scans) {
+        const now = !found.has(n) && this.cache.has(`standard:${n}`) ? await Promise.race([this.cache.get(`standard:${n}`)!.catch(() => null), Promise.resolve(null)]) : null;
+        if (now) found.set(n, pageToText(now.elements));
+      }
+    }
+    const pages = Array.from({ length: this.pageCount }, (_, i) => ({ page: i + 1, text: cleanText(found.get(i + 1) ?? this.printed.get(i + 1) ?? "") }));
+    return { pages, unread: scans.filter((n) => !found.has(n)).length };
+  }
+
   onImproved(l: (method: AiMethod, page: LoadedPage) => void) {
     this.listeners.add(l);
     return () => void this.listeners.delete(l);
@@ -149,14 +217,23 @@ export class BookDocument implements ImproverSource {
   }
 
   private async saved(n: number, method: "standard" | "gemini"): Promise<LoadedPage | null> {
-    const { data: row } = await this.supabase.from("page_text").select("elements, source").eq("book_id", this.book.id).eq("page_number", n).eq("method", method).maybeSingle();
+    const { data, error } = await this.supabase.from("page_text").select("elements, source").eq("book_id", this.book.id).eq("page_number", n).eq("method", method).maybeSingle();
+    const row = await this.orKept(n, method, data, error);
     // Native text is re-read from the file: it is instant, and picks up reader improvements.
-    return row?.elements?.length && row.source !== "native" ? { pageNumber: n, elements: row.elements, source: row.source } : null;
+    return row?.elements?.length && row.source !== "native" && this.rightLang(row.elements, row.source) ? { pageNumber: n, elements: row.elements, source: row.source } : null;
   }
   private async savedEbook(n: number): Promise<LoadedPage | null> {
-    const { data: row } = await this.supabase.from("study_state").select("value").eq("scope", this.book.id).eq("key", `ebook:${n}`).maybeSingle();
-    const page = row?.value as unknown as DocPage | undefined;
-    return page?.elements?.length ? { pageNumber: n, elements: page.elements, source: page.source } : null;
+    const { data, error } = await this.supabase.from("study_state").select("value").eq("scope", this.book.id).eq("key", `ebook:${n}`).maybeSingle();
+    const page = await this.orKept(n, "ebook", data?.value as unknown as DocPage | null, error);
+    return page?.elements?.length && this.rightLang(page.elements, page.source) ? { pageNumber: n, elements: page.elements, source: page.source } : null;
+  }
+
+  /** The saved row, or this device's copy of it when the account can't be reached. */
+  private async orKept<T extends { source: string }>(n: number, method: ExtractionMethod, row: T | null, error: unknown): Promise<T | null> {
+    const key = `${this.book.id}/${method}/${n}`;
+    if (error) return keptText<T>(key);
+    if (row && row.source !== "native") void keepText(key, row);
+    return row;
   }
 
   // ── For the background worker ──────────────────────────────────────────────
@@ -166,8 +243,8 @@ export class BookDocument implements ImproverSource {
       const { data } = await this.supabase.from("page_text").select("page_number").eq("book_id", this.book.id).eq("method", "gemini");
       return new Set((data ?? []).map((r) => r.page_number));
     }
-    const { data } = await this.supabase.from("study_state").select("key").eq("scope", this.book.id).like("key", "ebook:%");
-    return new Set((data ?? []).map((r) => Number(r.key.slice(6))));
+    const { data } = await this.supabase.from("study_state").select("key, source:value->>source, lang:value->>lang" as string).eq("scope", this.book.id).like("key", "ebook:%");
+    return new Set(((data ?? []) as unknown as { key: string; source: string; lang: string | null }[]).filter((r) => this.langFits(r.lang, r.source)).map((r) => Number(r.key.slice(6))));
   }
 
   async readStandard(n: number): Promise<number> {
@@ -212,10 +289,11 @@ export class BookDocument implements ImproverSource {
     const { pages: changes } = await ask<{ pages: Record<number, TidyBlock[]> }>("/api/tidy", { bookId: this.book.id, pages: asked.map((p) => ({ page: p.page, lines: tidyLines(p) })) }, "AI is busy right now.");
     const done = own.map((p, i): LoadedPage => ({ ...p, elements: applyTidy(asked[i], changes[p.pageNumber] ?? []) }));
     const { error } = await this.supabase.from("study_state").upsert(
-      done.map((p) => ({ user_id: this.book.user_id, scope: this.book.id, key: `ebook:${p.pageNumber}`, book_id: this.book.id, value: { pageNumber: p.pageNumber, source: p.source, elements: p.elements } as never, updated_at: new Date().toISOString() })),
+      done.map((p) => ({ user_id: this.book.user_id, scope: this.book.id, key: `ebook:${p.pageNumber}`, book_id: this.book.id, value: { pageNumber: p.pageNumber, source: p.source, elements: p.elements, ...(p.source === "ocr" && p.elements.find((e) => e.lang) ? { lang: p.elements.find((e) => e.lang)!.lang } : {}) } as never, updated_at: new Date().toISOString() })),
       { onConflict: "user_id,scope,key" }
     );
     if (error) console.warn("[pages] not saved:", error.message);
+    done.forEach((p) => void keepText(`${this.book.id}/ebook/${p.pageNumber}`, { source: p.source, elements: p.elements }));
     done.forEach((p) => this.tell("ebook", p));
   }
 
@@ -236,7 +314,7 @@ export class BookDocument implements ImproverSource {
 
   private async read(n: number, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
     onProgress?.({ stage: "reading", fraction: 0 });
-    const { elements, charCount } = await this.nativeText(n);
+    const { elements, charCount, damaged } = await this.nativeText(n);
     if (charCount >= SCAN_CHARS) {
       this.store(n, "standard", "native", elements);
       return { pageNumber: n, elements, source: "native" };
@@ -246,13 +324,14 @@ export class BookDocument implements ImproverSource {
     onProgress?.({ stage: "ocr", fraction: 0 });
     const [{ ocrPage }, { renderPdfPage }] = await Promise.all([import("./ocr"), import("./pdf")]);
     const width = (await this.pdf!.getPage(n)).getViewport({ scale: 1 }).width;
-    const result = await ocrPage(await renderPdfPage(this.pdf!, n, Math.min(4, 1800 / width)), n, (fraction) => onProgress?.({ stage: "ocr", fraction }));
+    const result = await ocrPage(await renderPdfPage(this.pdf!, n, Math.min(4, 1800 / width)), n, (fraction) => onProgress?.({ stage: "ocr", fraction }), damaged && !this.langChosen ? "hi" : this.lang);
     if (result.elements.length) this.store(n, "standard", "ocr", result.elements);
     return { pageNumber: n, elements: result.elements, source: "ocr", confidence: result.confidence, empty: !result.elements.length };
   }
 
   private store(n: number, method: "standard" | "gemini", source: DocPage["source"], elements: DocElement[]) {
     const content = pageToText(elements);
+    if (source !== "native") void keepText(`${this.book.id}/${method}/${n}`, { source, elements });
     void this.supabase
       .from("page_text")
       .upsert({ book_id: this.book.id, page_number: n, method, source, content, char_count: content.length, elements }, { onConflict: "book_id,page_number,method" })
@@ -260,7 +339,6 @@ export class BookDocument implements ImproverSource {
   }
 
   close() {
-
     this.flow?.dispose();
     void this.pdf?.destroy();
   }

@@ -38,6 +38,8 @@ export type DocElement = {
   uncertain?: boolean;
   /** On a page's first element: the AI that read it, when it wasn't Gemini. */
   by?: string;
+  /** On a scanned page's first element: the language it was read in, when it isn't English. */
+  lang?: string;
   /** DOCX and EPUB only: sanitized original markup, for the original-document panel. */
   html?: string;
 };

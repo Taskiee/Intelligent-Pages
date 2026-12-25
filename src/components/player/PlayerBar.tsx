@@ -1,25 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, LoaderCircle, Pause, Play, RotateCcw, RotateCw, Settings2, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Moon, Pause, Play, RotateCcw, RotateCw, Settings2, Square } from "lucide-react";
 import type { useNarration } from "@/hooks/useNarration";
 import { VOICES, type VoiceId } from "@/lib/narration/kokoro";
+import { LANGS, type Lang } from "@/lib/narration/language";
 import { SPEEDS } from "@/lib/narration/player";
+import { cn } from "@/lib/utils";
 
 type Props = {
   narration: ReturnType<typeof useNarration>;
   pageNumber: number;
   pageCount: number;
   onGo: (page: number) => void;
+  language: { lang: Lang; chosen: Lang | null; onChange: (l: Lang | null) => void };
 };
 const mb = (n: number) => Math.round(n / 1_048_576);
 
-export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo }: Props) {
+export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, language }: Props) {
+  const menu = useRef<HTMLDetailsElement>(null);
   const playing = n.status === "playing";
   const [hasGpu, setHasGpu] = useState(false);
   useEffect(() => {
     const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
     void gpu?.requestAdapter().then((a) => setHasGpu(!!a), () => {});
+  }, []);
+
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (typeof n.sleep !== "number") return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(id);
+  }, [n.sleep]);
+  const left = typeof n.sleep === "number" && now ? Math.max(0, Math.ceil((n.sleep - now) / 60_000)) : 0;
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (menu.current?.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current.contains(e.target as Node))) menu.current.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
   }, []);
 
   const slow = n.load.pace !== null && n.load.pace < n.speed;
@@ -56,17 +80,32 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo }:
           <select aria-label="Voice" className="field" value={n.voice} onChange={(e) => n.setVoice(e.target.value as VoiceId)}>
             {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
-          {hasGpu && (
-            <details className="relative">
-              <summary className="btn btn-quiet btn-icon cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="Voice settings" title="Voice settings"><Settings2 size={17} /></summary>
-              <div className="absolute bottom-11 right-0 z-30 w-72 rounded-md border border-line bg-raised p-3 text-sm shadow-lg">
+          <details ref={menu} className="relative">
+            <summary className={cn("btn btn-quiet cursor-pointer list-none px-2 [&::-webkit-details-marker]:hidden", n.sleep !== null && "btn-on")} aria-label="Listening options" title="Listening options">{n.sleep !== null ? <><Moon size={17} /><span className="text-sm tabular-nums">{n.sleep === "page" ? "Page" : `${left} min`}</span></> : <Settings2 size={17} />}</summary>
+            <div className="absolute bottom-11 right-0 z-30 w-72 max-w-[85vw] space-y-4 rounded-lg border border-line bg-raised p-4 text-sm shadow-lg">
+              <label className="block font-medium">Sleep timer
+                <select aria-label="Sleep timer" className="field mt-1.5 w-full font-normal" value={n.sleep === null ? "" : n.sleep === "page" ? "page" : "on"} onChange={(e) => (n.setSleep(e.target.value === "" ? null : e.target.value === "page" ? "page" : Number(e.target.value)), menu.current?.removeAttribute("open"))}>
+                  <option value="">Off</option>
+                  {typeof n.sleep === "number" && <option value="on" disabled>{left} minutes left</option>}
+                  {[5, 15, 30, 45, 60].map((m) => <option key={m} value={m}>Stop after {m} minutes</option>)}
+                  <option value="page">Stop at the end of this page</option>
+                </select>
+              </label>
+              <label className="block font-medium">Book language
+                <select aria-label="Book language" className="field mt-1.5 w-full font-normal" value={language.chosen ?? ""} onChange={(e) => language.onChange((e.target.value || null) as Lang | null)}>
+                  <option value="">Automatic ({LANGS[language.lang].name})</option>
+                  {(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l].name}</option>)}
+                </select>
+                <span className="mt-1.5 block font-normal text-muted">Sets the voice, and how scanned pages are read.</span>
+              </label>
+              {hasGpu && (
                 <label className="flex gap-2.5">
                   <input type="checkbox" className="mt-1" checked={n.device === "webgpu"} onChange={(e) => n.setDevice(e.target.checked ? "webgpu" : "wasm")} />
                   <span>Use this device&apos;s graphics chip<span className="mt-0.5 block text-muted">Prepares audio faster, which helps at 2x and above. Downloads 326 MB once instead of 92 MB.</span></span>
                 </label>
-              </div>
-            </details>
-          )}
+              )}
+            </div>
+          </details>
         </div>
       </div>
       <PageNav pageNumber={pageNumber} pageCount={pageCount} onGo={onGo} />
@@ -74,7 +113,7 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo }:
   );
 }
 
-function PageNav({ pageNumber, pageCount, onGo }: Omit<Props, "narration">) {
+function PageNav({ pageNumber, pageCount, onGo }: Omit<Props, "narration" | "language">) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState(false);
   function go(e: React.FormEvent) {
@@ -82,6 +121,8 @@ function PageNav({ pageNumber, pageCount, onGo }: Omit<Props, "narration">) {
     const page = Number(draft);
     if (!Number.isInteger(page) || page < 1 || page > pageCount) return setError(true);
     onGo(page);
+    // So Space goes back to playing and pausing.
+    (document.activeElement as HTMLElement | null)?.blur();
     setDraft("");
     setError(false);
   }

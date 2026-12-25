@@ -9,6 +9,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except static files: these are public and some are large.
-    "/((?!_next/static|_next/image|tts/|fonts/|excalidraw/|icon|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|mjs|wasm|woff2|ttf|bin|txt)$).*)",
+    "/((?!_next/static|_next/image|tts/|fonts/|excalidraw/|sw.js|offline.html|manifest.webmanifest|icon|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|mjs|wasm|woff2|ttf|bin|txt)$).*)",
   ],
 };

@@ -45,10 +45,10 @@ export type PageState = {
   better?: LoadedPage | null;
 };
 
-export function usePage(doc: BookDocument | null, pageNumber: number, method: ExtractionMethod) {
+export function usePage(doc: BookDocument | null, pageNumber: number, method: ExtractionMethod, lang = "") {
   const [state, setState] = useState<PageState & { for: string }>({ page: null, progress: null, error: null, for: "" });
   const [attempt, setAttempt] = useState(0);
-  const wanted = `${method}:${pageNumber}`;
+  const wanted = `${lang}:${method}:${pageNumber}`;
 
   useEffect(() => {
     if (!doc) return;
@@ -87,7 +87,7 @@ export function usePage(doc: BookDocument | null, pageNumber: number, method: Ex
 }
 
 /** Reads and improves the book in the background while it's open. Null in Standard, and for files that aren't PDFs. */
-export function useImprover(doc: BookDocument | null, method: ExtractionMethod | null, pageNumber: number, playing: boolean) {
+export function useImprover(doc: BookDocument | null, method: ExtractionMethod | null, pageNumber: number, playing: boolean, lang = "") {
   const [worker, setWorker] = useState<Improver | null>(null);
   const page = useRef(pageNumber);
   page.current = pageNumber;
@@ -100,7 +100,8 @@ export function useImprover(doc: BookDocument | null, method: ExtractionMethod |
       w.stop();
       setWorker(null);
     };
-  }, [doc, method]);
+    // A different language means scanned pages are read, and improved, again.
+  }, [doc, method, lang]);
   useEffect(() => worker?.setPage(pageNumber), [worker, pageNumber]);
   useEffect(() => worker?.setPlaying(playing), [worker, playing]);
   const status = useSyncExternalStore(worker?.subscribe ?? never, worker?.getSnapshot ?? nothing, nothing);

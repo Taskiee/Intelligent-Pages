@@ -4,12 +4,13 @@ import { useRef, useState } from "react";
 import { CircleCheck, CloudUpload, LoaderCircle, X } from "lucide-react";
 import Dialog from "@/components/ui/Dialog";
 import { FORMAT_LABELS, METHODS, type ExtractionMethod } from "@/lib/document/model";
+import { LANGS, type Lang } from "@/lib/narration/language";
 import { readPrefs } from "@/lib/narration/prefs";
 import { cn } from "@/lib/utils";
 import { fileSize } from "@/lib/when";
 import { ACCEPT, MAX_MB, checkFile, type Checked } from "./uploadBook";
 
-type Props = { first?: File; onClose: () => void; onContinue: (file: Checked, method: ExtractionMethod) => void };
+type Props = { first?: File; onClose: () => void; onContinue: (file: Checked, method: ExtractionMethod, lang: Lang | null) => void };
 
 export default function UploadDialog({ first, onClose, onContinue }: Props) {
   const [picked, setPicked] = useState<File | null>(null);
@@ -17,6 +18,7 @@ export default function UploadDialog({ first, onClose, onContinue }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [method, setMethod] = useState<ExtractionMethod>(() => readPrefs().method);
+  const [lang, setLang] = useState<Lang | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const latest = useRef<File | null>(null);
   const started = useRef(false);
@@ -84,9 +86,18 @@ export default function UploadDialog({ first, onClose, onContinue }: Props) {
           </div>
         </fieldset>
       )}
+      {checked && (
+        <label className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+          <span><span className="font-medium">Language</span><span className="mt-0.5 block text-muted">For a scanned book that isn&apos;t in English, choose it here.</span></span>
+          <select aria-label="Book language" className="field w-44" value={lang ?? ""} onChange={(e) => setLang((e.target.value || null) as Lang | null)}>
+            <option value="">Automatic</option>
+            {(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l].name}</option>)}
+          </select>
+        </label>
+      )}
       <div className="mt-6 flex justify-end gap-2 border-t border-line pt-5">
         <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={!checked} onClick={() => checked && onContinue(checked, method)}>Continue</button>
+        <button type="button" className="btn btn-primary" disabled={!checked} onClick={() => checked && onContinue(checked, method, lang)}>Continue</button>
       </div>
     </Dialog>
   );

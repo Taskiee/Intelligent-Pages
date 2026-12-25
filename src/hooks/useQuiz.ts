@@ -9,6 +9,7 @@ import { useStudyReady, useStudyState } from "@/lib/study/store";
 import type { Book } from "@/lib/types/database.types";
 import { pageSpan } from "@/lib/when";
 import { useCards } from "./useCards";
+import { useReview } from "./useReview";
 import type { GetDoc } from "./useLazyDoc";
 import { useSessions } from "./useSessions";
 
@@ -70,6 +71,7 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
   const [error, setError] = useState<string | null>(null);
   const { add } = useCards(book.id);
   const { record } = useSessions();
+  const { add: revise } = useReview();
   const range = quizPageRange(pageNumber);
 
   /** True when a quiz is ready to play. */
@@ -97,6 +99,7 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
 
   function finish(done: SavedQuiz): SavedQuiz {
     const missed = done.questions.filter((q) => done.answers[q.id] !== q.correctIndex);
+    revise(missed.map((q) => ({ question: q.prompt, answer: q.options[q.correctIndex], source: book.title, bookId: book.id, page: q.page ?? done.range?.from })));
     if (missed.length && done.range)
       add({ kind: "missed", title: `Review: ${pageSpan(done.range)}`, ...done.range, points: missed.map((q) => ({ text: q.prompt.replace(/\s*\n+\s*/g, " "), answer: q.options[q.correctIndex] })) });
     return { ...done, sessionId: record(done, { title: book.title, bookId: book.id }) };

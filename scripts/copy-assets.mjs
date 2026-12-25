@@ -12,6 +12,12 @@ const worker = join(modules, "pdfjs-dist", "build", "pdf.worker.min.mjs");
 if (existsSync(worker)) copyFileSync(worker, join(root, "public", "pdf.worker.min.mjs"));
 else console.warn("[copy-assets] pdfjs-dist not found, skipping.");
 
+// Pronunciation for books that aren't in English.
+const espeak = join(modules, "espeak-ng", "dist");
+mkdirSync(join(root, "public", "tts"), { recursive: true });
+for (const f of ["espeak-ng.js", "espeak-ng.wasm"])
+  if (existsSync(join(espeak, f))) copyFileSync(join(espeak, f), join(root, "public", "tts", f));
+
 const fonts = join(modules, "@excalidraw", "excalidraw", "dist", "prod", "fonts");
 if (existsSync(fonts))
   // Xiaolai is a 13 MB Chinese handwriting font. Excalidraw falls back to the system font without it.

@@ -9,8 +9,11 @@ import { useNotices } from "@/hooks/useNotices";
 import { BookDocument } from "@/lib/document/book";
 import { FORMAT_LABELS, METHODS, type ExtractionMethod } from "@/lib/document/model";
 import { kokoro } from "@/lib/narration/kokoro";
+import { detectLang, type Lang } from "@/lib/narration/language";
 import { readPrefs } from "@/lib/narration/prefs";
 import { pageUtterances } from "@/lib/narration/text";
+import { keepBook } from "@/lib/offline";
+import { putStudyState } from "@/lib/study/store";
 import { createClient } from "@/lib/supabase/client";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
@@ -21,10 +24,10 @@ const STEPS = ["Uploading document", "Reading document structure", "Extracting t
 /** How much of the bar each step fills. */
 const SHARE = [45, 10, 30, 15];
 
-type Props = { checked: Checked; method: ExtractionMethod; onDone: () => void };
+type Props = { checked: Checked; method: ExtractionMethod; lang: Lang | null; onDone: () => void };
 
 /** Every step here is real work, and its progress is measured. Later pages are read as you reach them. */
-export default function Processing({ checked, method, onDone }: Props) {
+export default function Processing({ checked, method, lang, onDone }: Props) {
   const router = useRouter();
   const { refresh } = useWorkspace();
   const { notify } = useNotices();
@@ -62,10 +65,13 @@ export default function Processing({ checked, method, onDone }: Props) {
       if (!live()) return;
       setBook(saved);
       setCovers((prev) => ({ ...prev, [saved.id]: COVER_VERSION }));
+      if (lang) putStudyState(saved.id, "lang", lang);
+      void keepBook(saved.storage_path, checked.file);
       localStorage.setItem(`extraction-mode:${saved.id}`, method);
 
       at(1, 0);
       const doc = await BookDocument.open(saved, createClient(), checked.file);
+      if (lang) doc.setLang(lang);
       const outline = await doc.loadOutline();
       say(1, outline.length ? `${outline.length} chapters and sections found` : `${doc.pageCount} ${doc.pageCount === 1 ? "page" : "pages"}`);
 
@@ -86,9 +92,10 @@ export default function Processing({ checked, method, onDone }: Props) {
       kokoro().setDevice(prefs.device);
       if (kokoro().isDownloaded()) {
         const work = (async () => {
-          const opening = pageUtterances(1, (await doc.page(1, "standard")).elements).slice(0, 2);
+          const { elements } = await doc.page(1, "standard");
+          const opening = pageUtterances(1, elements, lang ?? detectLang(elements.map((e) => e.text).join(" ")) ?? "en").slice(0, 2);
           for (const [i, u] of opening.entries()) {
-            await kokoro().speak(u.spoken, prefs.voice);
+            await kokoro().speak(u.spoken, prefs.voice, u.lang);
             at(3, (i + 1) / opening.length);
           }
         })().catch(() => {});

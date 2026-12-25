@@ -206,4 +206,4 @@ export function BookQuizNext({ q, onPlay }: { q: Quiz; onPlay?: () => void }) {
   );
 }
 
-export const bookResultNote = (quiz: SavedQuiz) => (quizScore(quiz) === quiz.questions.length ? `You know ${quiz.range ? pageSpan(quiz.range) : "this"} well.` : "The ones you missed are saved in Cards.");
+export const bookResultNote = (quiz: SavedQuiz) => (quizScore(quiz) === quiz.questions.length ? `You know ${quiz.range ? pageSpan(quiz.range) : "this"} well.` : "The ones you missed are saved in Cards, and come back tomorrow for revision.");

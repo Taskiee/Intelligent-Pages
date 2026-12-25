@@ -17,8 +17,8 @@ export function tidyLines({ page, scanned, elements }: TidyPage): string {
   return [`# Page ${page}${scanned ? " (scanned)" : ""}`, ...elements.flatMap((e, i) => (isTextual(e) ? [`${i + 1} ${e.type}: ${e.text.replace(/\s+/g, " ").trim()}`] : e.type === "furniture" ? [] : [`${i + 1} ${e.type} (keep)`]))].join("\n");
 }
 
-const numbers = (s: string) => (s.match(/\d+/g) ?? []).join(" ");
-const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const numbers = (s: string) => (s.match(/\p{Nd}+/gu) ?? []).join(" ");
+const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
 /** 1 when two texts have the same letters, 0 when they share nothing. */
 export function similarity(a: string, b: string): number {

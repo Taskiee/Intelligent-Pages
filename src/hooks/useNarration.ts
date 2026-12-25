@@ -7,15 +7,21 @@ import type { ExtractionMethod } from "@/lib/document/model";
 import { kokoro, pcmToWav, type EngineDevice, type LoadState, type VoiceId } from "@/lib/narration/kokoro";
 import { NarrationPlayer, type PlayerSnapshot } from "@/lib/narration/player";
 import { readPrefs, savePrefs } from "@/lib/narration/prefs";
+import type { Lang } from "@/lib/narration/language";
 import { pageUtterances } from "@/lib/narration/text";
 
+/** When playback stops by itself: a clock time, or the end of the page. */
+export type Sleep = number | "page" | null;
 const IDLE: PlayerSnapshot = { status: "stopped", buffering: false, page: 0, index: 0, current: null, voice: "af_heart", speed: 1, error: null };
-export function useNarration(doc: BookDocument | null, page: LoadedPage | null, method: ExtractionMethod, onPage: (n: number) => void) {
+export function useNarration(doc: BookDocument | null, page: LoadedPage | null, method: ExtractionMethod, lang: Lang, onPage: (n: number) => void) {
   const [player, setPlayer] = useState<NarrationPlayer | null>(null);
   const [load, setLoad] = useState<LoadState>({ phase: "idle", loaded: 0, total: 0, pace: null });
   const [device, setDeviceState] = useState<EngineDevice>("wasm");
   const methodRef = useRef(method);
   methodRef.current = method;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const [sleep, setSleepState] = useState<Sleep>(null);
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -33,7 +39,11 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
     audioRef.current = audio;
     const p = new NarrationPlayer({
       engine: kokoro(), audio, pageCount: doc.pageCount, voice: prefs.voice, speed: prefs.speed,
-      loadPage: async (n) => pageUtterances(n, (await doc.page(n, methodRef.current)).elements),
+      loadPage: async (n) => pageUtterances(n, (await doc.page(n, methodRef.current)).elements, langRef.current),
+      onSleep: () => {
+        setSleepState(null);
+        toast("Sleep timer finished. Press Play to carry on.", 8000);
+      },
       onPage: (n) => onPageRef.current(n),
     });
     setPlayer(p);
@@ -55,10 +65,10 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
     setDeviceState("wasm");
     toast("The faster voice doesn't work on this device, so the standard one is back. Press Play to carry on.", 8000);
   }, [load.phase, device]);
-  useEffect(() => void player?.forgetUpcoming(), [player, method]);
+  useEffect(() => void player?.forgetUpcoming(), [player, method, lang]);
   useEffect(() => {
-    if (player && page) player.setPage(page.pageNumber, pageUtterances(page.pageNumber, page.elements));
-  }, [player, page]);
+    if (player && page) player.setPage(page.pageNumber, pageUtterances(page.pageNumber, page.elements, lang));
+  }, [player, page, lang]);
 
   const snap = useSyncExternalStore(player?.subscribe ?? noop, player?.getSnapshot ?? idle, idle);
 
@@ -79,6 +89,12 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
       stop: () => player?.stop(),
       skip: (s: number) => void player?.skip(s),
       playAt: (id: string, offset: number) => (unlock(), player?.playAt(id, offset)),
+      /** Minutes, "page" for the end of this page, or null for off. */
+      setSleep: (choice: number | "page" | null) => {
+        const at = typeof choice === "number" ? Date.now() + choice * 60_000 : choice;
+        setSleepState(at);
+        player?.sleep(at);
+      },
       retry: () => (unlock(), player?.retry()),
       setSpeed: (speed: number) => (remember({ speed }), player?.setSpeed(speed)),
       setVoice: (voice: VoiceId) => (remember({ voice }), player?.setVoice(voice)),
@@ -92,7 +108,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
     };
   }, [player]);
 
-  return { ...snap, load, device, ...controls };
+  return { ...snap, load, device, sleep, ...controls };
 }
 const noop = () => () => {};
 const idle = () => IDLE;

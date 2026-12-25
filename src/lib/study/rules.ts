@@ -1,5 +1,5 @@
 /** Product limits, in one place so the UI and the tests agree. */
-export const LIMITS = { timers: 5, tasksPerDay: 20, runningTasks: 2, cards: 10, pointsPerCard: 10 } as const;
+export const LIMITS = { timers: 5, tasksPerDay: 20, runningTasks: 2, cards: 200, pointsPerCard: 10 } as const;
 
 /**
  * Pages a quiz draws from. From page 10 on: the current page and the ten

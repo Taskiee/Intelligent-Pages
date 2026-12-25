@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { forgetStudyState, putStudyState, useStudyReady, useStudyState } from "@/lib/study/store";
+import { useReview } from "./useReview";
 import { playQuiz, quizAnswered, quizScore, type QuizMode, type SavedQuiz } from "./useQuiz";
 
 /** One line in the list of quizzes. The questions and answers are kept separately, so the list stays quick. */
@@ -46,11 +47,17 @@ export function useSession(id: string) {
   const [quiz, setQuiz] = useStudyState<SavedQuiz | null>("global", keyOf(id), null);
   const ready = useStudyReady("global", keyOf(id));
   const [sessions, setSessions] = useStudyState<Session[]>("global", "quizSessions", NONE);
+  const { add: revise } = useReview();
+  const session = sessions.find((s) => s.id === id) ?? null;
   const update = (next: SavedQuiz) => {
     setQuiz(next);
     // Moving between questions doesn't change the list.
     if (next.answers !== quiz?.answers || next.submitted !== quiz?.submitted)
       setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, ...summary(next), at: new Date().toISOString() } : s)));
   };
-  return { ready, quiz, session: sessions.find((s) => s.id === id) ?? null, play: quiz && playQuiz(quiz, update, (done) => done), update };
+  const finish = (done: SavedQuiz) => {
+    revise(done.questions.filter((q) => done.answers[q.id] !== q.correctIndex).map((q) => ({ question: q.prompt, answer: q.options[q.correctIndex], source: session?.title ?? "Your quiz", bookId: session?.bookId, page: q.page })));
+    return done;
+  };
+  return { ready, quiz, session, play: quiz && playQuiz(quiz, update, finish), update };
 }

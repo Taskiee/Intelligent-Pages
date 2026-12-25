@@ -145,3 +145,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     scroll-behavior: auto !important;
   }
 }
+
+/* Passages the reader highlighted, and words found by searching. */
+::highlight(marked) { background-color: rgb(var(--mark) / 0.3); }
+::highlight(found) { background-color: rgb(var(--mark) / 0.85); color: #16212b; }

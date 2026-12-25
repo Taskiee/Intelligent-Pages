@@ -1,4 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { mergeCopies } from "@/lib/study/merge";
+
+describe("copies changed on two devices", () => {
+  it("keeps everything from both lists", () => {
+    expect(mergeCopies("bookmarks", [{ page: 1 }, { page: 6, label: "here" }], [{ page: 6, label: "there" }, { page: 3 }])).toEqual([{ page: 1 }, { page: 3 }, { page: 6, label: "here" }]);
+    expect(mergeCopies("favorites", ["a"], ["a", "b"])).toEqual(["a", "b"]);
+    expect(mergeCopies("opened", { a: "2" }, { a: "1", b: "1" })).toEqual({ a: "2", b: "1" });
+    expect(mergeCopies("quiz", { at: 2 }, { at: 1, x: 1 })).toEqual({ at: 2 });
+  });
+});
 import { cleanConcepts, cleanQuestions, fitPages } from "@/lib/ai/quiz";
 import { elementsFromGemini } from "@/lib/ai/extraction";
 import { parseJson } from "@/lib/ai/providers";
@@ -32,8 +42,8 @@ describe("limits", () => {
     expect(checkStartTask(running)).toMatch(/Only 2/);
     expect(checkStartTask(running.slice(1))).toBeNull();
   });
-  it("allows ten cards", () => {
-    const cards = Array.from({ length: 10 }, () => ({}) as StudyCard);
+  it("allows 200 cards", () => {
+    const cards = Array.from({ length: 200 }, () => ({}) as StudyCard);
     expect(checkNewCard(cards)).toMatch(/maximum/);
     expect(checkNewCard(cards.slice(1))).toBeNull();
   });

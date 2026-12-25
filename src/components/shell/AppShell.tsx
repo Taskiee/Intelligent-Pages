@@ -7,6 +7,8 @@ import { Bell, BookOpen, ChevronLeft, CircleHelp, Clock, Ellipsis, Focus, Heart,
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useNotices } from "@/hooks/useNotices";
+import { useReview } from "@/hooks/useReview";
+import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ago } from "@/lib/when";
@@ -39,6 +41,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { person } = useWorkspace();
   const { notices, unread, markRead, clear } = useNotices();
+  const { due } = useReview();
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [pathname]);
 
@@ -49,6 +52,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   async function signOut() {
     await createClient().auth.signOut();
+    await forgetOffline();
     router.push("/login");
     router.refresh();
   }
@@ -64,7 +68,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           const on = pathname === href;
           return (
             <Link key={label} href={href} aria-current={on ? "page" : undefined} className={cn("flex min-h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors", on ? "bg-raised font-medium text-ink" : "text-muted hover:bg-raised/60 hover:text-ink")}>
-              <Icon size={18} className="shrink-0" />{label}
+              <Icon size={18} className="shrink-0" />{label}{href === "/cards" && due.length > 0 && <span className="ml-auto rounded-full bg-mark px-2 py-0.5 text-xs font-semibold tabular-nums text-[#16212b]" title="To revise today">{due.length}<span className="sr-only"> to revise today</span></span>}
             </Link>
           );
         })}

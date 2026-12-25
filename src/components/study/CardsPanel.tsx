@@ -4,9 +4,11 @@ import { useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { toast } from "@/components/ui/Toasts";
 import { useCards } from "@/hooks/useCards";
+import { useOldMisses, useReview } from "@/hooks/useReview";
+import { useStudyReady } from "@/lib/study/store";
 import type { GetDoc } from "@/hooks/useLazyDoc";
 import type { Book } from "@/lib/types/database.types";
-import { LIMITS, checkNewCard, quizPageRange, type StudyCard } from "@/lib/study/rules";
+import { checkNewCard, quizPageRange, type StudyCard } from "@/lib/study/rules";
 import { cn } from "@/lib/utils";
 import { pageSpan } from "@/lib/when";
 import { askForQuiz, recentPages } from "./recentPages";
@@ -18,6 +20,12 @@ export default function CardsPanel({ book, getDoc, pageNumber, onGo, wide }: Pro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const range = quizPageRange(pageNumber);
+  const { forget } = useReview();
+  useOldMisses(book.id, book.title, cards, useStudyReady(book.id, "cards"));
+  const drop = (c: StudyCard) => {
+    remove(c.id);
+    forget(book.id, c.points.map((p) => p.text));
+  };
 
   async function make() {
     const full = checkNewCard(cards);
@@ -54,9 +62,9 @@ export default function CardsPanel({ book, getDoc, pageNumber, onGo, wide }: Pro
           </>
         )}
       </div>
-      <p role={error ? "alert" : undefined} className={cn("mt-2 text-sm", error ? "text-danger" : "text-muted")}>{error ?? `${cards.length} of ${LIMITS.cards} cards.${cards.length ? "" : " Questions you miss in a quiz are saved here too."}`}</p>
+      <p role={error ? "alert" : undefined} className={cn("mt-2 text-sm", error ? "text-danger" : "text-muted")}>{error ?? cards.length ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}.` : "No cards yet. Questions you miss in a quiz are saved here too."}</p>
       <ul className={cn("mt-5 grid items-start gap-5", wide && "md:grid-cols-2")}>
-        {cards.map((c) => <Card key={c.id} card={c} onDelete={() => remove(c.id)} onGo={onGo} />)}
+        {cards.map((c) => <Card key={c.id} card={c} onDelete={() => drop(c)} onGo={onGo} />)}
       </ul>
     </div>
   );

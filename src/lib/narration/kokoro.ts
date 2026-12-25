@@ -1,6 +1,7 @@
 "use client";
 
 import { readClip, writeClip } from "./clipStore";
+import { LANGS, type Lang } from "./language";
 
 export type VoiceId = "af_heart" | "am_echo";
 export const VOICES: { id: VoiceId; label: string }[] = [
@@ -13,7 +14,7 @@ export type LoadState = { phase: "idle" | "loading" | "ready" | "error"; loaded:
 /** `pace` is seconds of speech made per second of work. Below the playback speed, there will be gaps. */
 
 export interface SpeechEngine {
-  speak(text: string, voice: VoiceId): Promise<{ blob: Blob; seconds: number }>;
+  speak(text: string, voice: VoiceId, lang?: Lang): Promise<{ blob: Blob; seconds: number }>;
   onLoad(listener: (s: LoadState) => void): () => void;
   /** True once the voice is running, so work can be done ahead at no download cost. */
   isReady(): boolean;
@@ -130,14 +131,15 @@ class KokoroEngine implements SpeechEngine {
     if (this.isDownloaded()) void this.load().catch(() => {});
   }
 
-  async speak(text: string, voice: VoiceId) {
+  async speak(text: string, narrator: VoiceId, lang: Lang = "en") {
+    const voice = LANGS[lang].voices[narrator];
     const saved = await readClip(voice, text);
     if (saved) return saved;
     await this.load();
     const id = this.nextId++;
     const clip = await new Promise<{ blob: Blob; seconds: number }>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker!.postMessage({ type: "speak", id, text, voice });
+      this.worker!.postMessage({ type: "speak", id, text, voice, lang });
     });
     void writeClip(voice, text, clip.blob, clip.seconds);
     return clip;

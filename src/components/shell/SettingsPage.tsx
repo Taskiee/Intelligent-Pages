@@ -7,6 +7,7 @@ import { clearClips, clipCount } from "@/lib/narration/clipStore";
 import { VOICES, kokoro, type VoiceId } from "@/lib/narration/kokoro";
 import { SPEEDS } from "@/lib/narration/player";
 import { readPrefs, savePrefs, type Prefs } from "@/lib/narration/prefs";
+import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/providers/ThemeProvider";
 import { Page } from "./AppShell";
@@ -43,7 +44,7 @@ export default function SettingsPage() {
           <Row label="Appearance"><select aria-label="Appearance" className="field w-40" value={theme} onChange={(e) => e.target.value !== theme && toggle()}><option value="dark">Dark</option><option value="light">Light</option></select></Row>
         </Group>
         <Group title="Account">
-          <Row label={person.name} hint={person.email}><button className="btn" onClick={async () => (await createClient().auth.signOut(), router.push("/login"), router.refresh())}>Sign out</button></Row>
+          <Row label={person.name} hint={person.email}><button className="btn" onClick={async () => (await createClient().auth.signOut(), await forgetOffline(), router.push("/login"), router.refresh())}>Sign out</button></Row>
         </Group>
       </div>
     </Page>

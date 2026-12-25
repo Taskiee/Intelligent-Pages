@@ -10,6 +10,7 @@ import type { ExtractionMethod } from "@/lib/document/model";
 import { greeting } from "@/lib/when";
 import { BookGrid, ContinueCard } from "./BookCards";
 import Processing from "./Processing";
+import type { Lang } from "@/lib/narration/language";
 import UploadDialog from "./UploadDialog";
 import type { Checked } from "./uploadBook";
 
@@ -17,7 +18,7 @@ export default function Dashboard({ upload }: { upload: boolean }) {
   const { books, failed, person, refresh } = useWorkspace();
   const router = useRouter();
   const [dialog, setDialog] = useState<{ file?: File } | null>(upload ? {} : null);
-  const [job, setJob] = useState<{ checked: Checked; method: ExtractionMethod } | null>(null);
+  const [job, setJob] = useState<{ checked: Checked; method: ExtractionMethod; lang: Lang | null } | null>(null);
   // Set after loading, because the server doesn't know the reader's clock.
   const [hello, setHello] = useState("Your library");
   useEffect(() => setHello(`${greeting(new Date().getHours())}, ${person.name.split(" ")[0]}`), [person.name]);
@@ -26,7 +27,7 @@ export default function Dashboard({ upload }: { upload: boolean }) {
     if (upload) router.replace("/library");
   };
 
-  if (job) return <Processing checked={job.checked} method={job.method} onDone={() => (setJob(null), void refresh())} />;
+  if (job) return <Processing checked={job.checked} method={job.method} lang={job.lang} onDone={() => (setJob(null), void refresh())} />;
   return (
     <div className="min-h-full" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), e.dataTransfer.files[0] && !dialog && setDialog({ file: e.dataTransfer.files[0] }))}>
       <Page title={hello} intro={books.length ? "Pick up where you left off." : "Upload a book to get started."} action={<div className="flex flex-wrap gap-2"><Link href="/quiz?upload=1" className="btn min-h-11"><CircleHelp size={17} />Quiz from a PDF</Link><button className="btn btn-primary min-h-11" onClick={() => setDialog({})}><Plus size={18} />Upload book</button></div>}>
@@ -43,7 +44,7 @@ export default function Dashboard({ upload }: { upload: boolean }) {
           </button>
         )}
       </Page>
-      {dialog && <UploadDialog first={dialog.file} onClose={close} onContinue={(checked, method) => (setDialog(null), setJob({ checked, method }))} />}
+      {dialog && <UploadDialog first={dialog.file} onClose={close} onContinue={(checked, method, lang) => (setDialog(null), setJob({ checked, method, lang }))} />}
     </div>
   );
 }

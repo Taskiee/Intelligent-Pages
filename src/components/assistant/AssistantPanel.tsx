@@ -2,19 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Send, X } from "lucide-react";
+import type { BookDocument } from "@/lib/document/book";
+import type { OutlineItem } from "@/lib/document/model";
+import { passagesFor } from "@/lib/document/search";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type Message = { role: "user" | "assistant"; content: string };
 export type ExplainRequest = { text: string; id: number };
 
-type Props = { bookId: string; pageNumber: number; pageText: string; explain: ExplainRequest | null; onClose: () => void };
+type Props = { doc: BookDocument | null; outline: OutlineItem[]; onGo: (page: number) => void; bookId: string; pageNumber: number; pageText: string; explain: ExplainRequest | null; onClose: () => void };
 
 /** AI help, always apart from the book's own words and labelled as AI. */
-export default function AssistantPanel({ bookId, pageNumber, pageText, explain, onClose }: Props) {
+export default function AssistantPanel({ doc, outline, onGo, bookId, pageNumber, pageText, explain, onClose }: Props) {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [looking, setLooking] = useState(0);
   const [failed, setFailed] = useState<{ error: string; text: string; mode?: "explain" } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const handled = useRef(0);
@@ -32,7 +36,11 @@ export default function AssistantPanel({ bookId, pageNumber, pageText, explain, 
     setBusy(true);
     setMessages([...history, { role: "user", content: mode === "explain" ? `Explain: “${text}”` : text }]);
     try {
-      const res = await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId, pageNumber, pageText, message: text, history: history.slice(-6), mode }) });
+      // A short follow-up ("why?") is looked up together with the question before it.
+      const before = text.split(/\s+/).length < 6 ? history.filter((m) => m.role === "user").at(-1)?.content ?? "" : "";
+      const passages = mode === "explain" || !doc ? [] : await doc.allText(setLooking).then((t) => passagesFor(t.pages.filter((p) => p.page !== pageNumber), `${text} ${before}`), () => []);
+      setLooking(0);
+      const res = await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId, pageNumber, pageText, message: text, history: history.slice(-6), mode, passages, pageCount: doc?.pageCount, outline: outline.filter((o) => o.level === 1).slice(0, 60).map((o) => ({ title: o.title, page: o.page })) }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "No answer came back. Try again.");
       setMessages((prev) => [...(prev ?? []), { role: "assistant", content: data.reply }]);
@@ -58,21 +66,31 @@ export default function AssistantPanel({ bookId, pageNumber, pageText, explain, 
         <button className="btn btn-quiet btn-icon" onClick={onClose} aria-label="Close assistant"><X size={18} /></button>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 text-[15px] leading-relaxed" aria-live="polite">
-        {messages && !messages.length && !busy && !failed && <p className="text-muted">Ask about page {pageNumber}, or select a passage in the text and choose Explain. Answers are written by AI, not taken from the book.</p>}
+        {messages && !messages.length && !busy && !failed && <p className="text-muted">Ask about page {pageNumber} or anything else in the book, such as “Where is this explained?” You can also select a passage and choose Explain. Answers are written by AI, so check the pages they point to.</p>}
         {messages?.map((m, i) => (
           <div key={i} className={cn(m.role === "user" && "ml-8 rounded-md bg-raised px-3 py-2")}>
-            {m.role === "assistant" && <p className="mb-0.5 text-xs font-medium text-muted">AI answer, not from the book</p>}
-            <p className="line-clamp-[40] whitespace-pre-wrap break-words">{m.content}</p>
+            {m.role === "assistant" && <p className="mb-0.5 text-xs font-medium text-muted">Written by AI</p>}
+            <p className="line-clamp-[40] whitespace-pre-wrap break-words">{m.role === "assistant" ? <WithPages text={m.content} last={doc?.pageCount ?? 0} onGo={onGo} /> : m.content}</p>
           </div>
         ))}
-        {busy && <p role="status" className="text-muted">Thinking</p>}
+        {busy && <p role="status" className="text-muted">{looking > 0 ? `Looking through the book, page ${looking}` : "Thinking"}</p>}
         {failed && <div role="alert" className="note"><p>{failed.error}</p><button className="btn mt-2" onClick={() => ask(failed.text, failed.mode)}>Try again</button></div>}
         <div ref={end} />
       </div>
       <form onSubmit={(e) => (e.preventDefault(), void ask(draft), setDraft(""))} className="flex items-end gap-2 border-t border-line p-2">
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), e.currentTarget.form?.requestSubmit())} rows={2} aria-label="Your question" placeholder={`Ask about page ${pageNumber}`} className="field flex-1 resize-none py-2" />
+        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), e.currentTarget.form?.requestSubmit())} rows={2} aria-label="Your question" placeholder="Ask about this book" className="field flex-1 resize-none py-2" />
         <button className="btn btn-primary btn-icon" disabled={busy || !draft.trim()} aria-label="Send"><Send size={17} /></button>
       </form>
     </aside>
+  );
+}
+
+/** Page numbers in an answer open that page. */
+function WithPages({ text, last, onGo }: { text: string; last: number; onGo: (page: number) => void }) {
+  const link = (n: string, key: number) => (Number(n) >= 1 && Number(n) <= last ? <button key={key} className="link" onClick={() => onGo(Number(n))}>{n}</button> : n);
+  return (
+    <>
+      {text.split(/(\b(?:[Pp]ages?|pp?\.)\s\d+(?:(?:\s?[-–,]\s?|\s(?:and|to|or)\s)\d+)*)/).map((part, i) => (i % 2 ? part.split(/(\d+)/).map((x, k) => (k % 2 ? link(x, i * 100 + k) : x)) : part))}
+    </>
   );
 }
