@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Signature, X, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, type LucideIcon } from "lucide-react";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useReview } from "@/hooks/useReview";
@@ -24,6 +24,7 @@ const READING: Item[] = [
   { href: "/quiz", label: "Quiz", icon: CircleHelp },
   { href: "/cards", label: "Cards", icon: Layers },
   { href: "/sketch", label: "Sketch board", icon: PenLine },
+  { href: "/share", label: "Share", icon: Share2 },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 /** The sketch area has its own menu, because it holds many boards. */

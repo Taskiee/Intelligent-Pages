@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Ellipsis, Trash2 } from "lucide-react";
+import { ChevronRight, Ellipsis, Share2, Trash2 } from "lucide-react";
+import ShareDialog from "@/components/share/ShareDialog";
 import Dialog from "@/components/ui/Dialog";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import { useSessions, type Session } from "@/hooks/useSessions";
+import type { ShareItem } from "@/lib/share/files";
 import { ago, pageSpan } from "@/lib/when";
 import { MODES } from "./QuizParts";
 
@@ -15,6 +17,7 @@ export default function QuizHistory({ onOpen }: { onOpen: (id: string) => void }
   const { sessions, ready, remove } = useSessions();
   const [all, setAll] = useState(false);
   const [removing, setRemoving] = useState<Session | null>(null);
+  const [sharing, setSharing] = useState<ShareItem | null>(null);
   const shown = all ? sessions : sessions.slice(0, FIRST);
   return (
     <section aria-label="Previous quizzes" className="mt-10">
@@ -32,13 +35,14 @@ export default function QuizHistory({ onOpen }: { onOpen: (id: string) => void }
                 <ChevronRight size={17} className="shrink-0 text-muted max-sm:hidden" />
               </button>
               <Menu label={`More for ${s.title}`} icon={<Ellipsis size={18} />}>
-                {(close) => <MenuItem danger onClick={() => (close(), setRemoving(s))}><Trash2 size={16} />Delete</MenuItem>}
+                {(close) => <><MenuItem onClick={() => (close(), setSharing({ kind: "quiz", title: s.title, sessionId: s.id }))}><Share2 size={16} />Share</MenuItem><MenuItem danger onClick={() => (close(), setRemoving(s))}><Trash2 size={16} />Delete</MenuItem></>}
               </Menu>
             </li>
           ))}
         </ul>
       )}
       {sessions.length > FIRST && <button className="btn mt-4" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sessions.length}`}</button>}
+      {sharing && <ShareDialog item={sharing} onClose={() => setSharing(null)} />}
       {removing && (
         <Dialog title="Delete this quiz?" description={`${removing.title}. Its questions and your answers will be gone for good.`} onClose={() => setRemoving(null)}>
           <div className="flex justify-end gap-2"><button className="btn btn-quiet" onClick={() => setRemoving(null)}>Cancel</button><button className="btn text-danger" onClick={() => (remove(removing.id), setRemoving(null))}>Delete</button></div>

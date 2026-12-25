@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronLeft, Cloud, CloudOff, FolderPlus } from "lucide-react";
+import { BookOpen, ChevronLeft, Cloud, CloudOff, FolderPlus, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AddToDialog } from "@/components/library/CollectionDialogs";
+import ShareDialog from "@/components/share/ShareDialog";
 import { Page } from "@/components/shell/AppShell";
 import BookPicker from "@/components/shell/BookPicker";
 import { useWorkspace } from "@/components/shell/Workspace";
 import { useFreeNote } from "@/hooks/useNoteList";
 import { useNotes, type Notes } from "@/hooks/useNotes";
 import { noteText, wordCount, words } from "@/lib/notes";
+import type { ShareItem } from "@/lib/share/files";
 import type { Book } from "@/lib/types/database.types";
 import NotesHome from "./NotesHome";
 import { NotesDownloads } from "./NotesPanel";
@@ -48,6 +50,7 @@ function FreeNotePage({ id }: { id: string }) {
 type SheetProps = { notes: Pick<Notes, "html" | "status" | "update" | "retryLoad" | "retrySave">; title: string; item: string; heading: React.ReactNode; picker?: React.ReactNode; action?: React.ReactNode };
 function NoteSheet({ notes, title, item, heading, picker, action }: SheetProps) {
   const [grouping, setGrouping] = useState(false);
+  const [sharing, setSharing] = useState<ShareItem | null>(null);
   const status = { saving: "Saving", error: "Not saved to your account", loading: "Opening", unavailable: "Not available", idle: "Saved to your account", saved: "Saved to your account" }[notes.status];
   const Icon = notes.status === "error" || notes.status === "unavailable" ? CloudOff : Cloud;
   return (
@@ -59,7 +62,11 @@ function NoteSheet({ notes, title, item, heading, picker, action }: SheetProps) 
       <section className="card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-7 sm:pt-6">
           <div className="min-w-0 flex-1 basis-60">{heading}<p className="mt-1 text-sm text-muted">{words(wordCount(noteText(notes.html)))}. Saves as you type.</p></div>
-          <div className="flex gap-2"><button className="btn" onClick={() => setGrouping(true)}><FolderPlus size={16} />Add to group</button>{action}</div>
+          <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => setGrouping(true)}><FolderPlus size={16} />Add to group</button><button className="btn" disabled={notes.status === "loading" || notes.status === "unavailable"} onClick={async () => {
+            // What was just typed goes in too.
+            if (notes.status === "saving" || notes.status === "error") await notes.retrySave();
+            setSharing({ kind: "note", title, ...(item.startsWith("book:") ? { bookId: item.slice(5) } : { noteId: item.slice(5) }) });
+          }}><Share2 size={16} />Share</button>{action}</div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden border-y border-line bg-canvas">
           {notes.status === "unavailable" ? <div role="alert" className="p-5"><p>Your notes couldn&apos;t be loaded.</p><button className="btn mt-3" onClick={notes.retryLoad}>Try again</button></div>
@@ -68,6 +75,7 @@ function NoteSheet({ notes, title, item, heading, picker, action }: SheetProps) 
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 sm:px-7"><NotesDownloads html={notes.html} title={title} /></div>
       </section>
+      {sharing && <ShareDialog item={sharing} onClose={() => setSharing(null)} />}
       {grouping && <AddToDialog kind="notes" item={item} title={title} onClose={() => setGrouping(false)} />}
     </div>
   );

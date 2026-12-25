@@ -46,8 +46,8 @@ export default function CardsPanel({ book, getDoc, pageNumber, onGo, wide }: Pro
     try {
       const { exportCardsToDocx, exportCardsToPdf } = await import("@/lib/export/cards");
       await (kind === "docx" ? exportCardsToDocx : exportCardsToPdf)(cards, book.title);
-    } catch {
-      toast("The download couldn't be made. Try again.");
+    } catch (err) {
+      toast(err instanceof Error && /Choose Word/.test(err.message) ? err.message : "The download couldn't be made. Try again.");
     }
   }
 

@@ -3,6 +3,7 @@
 import { BorderStyle, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { saveAs } from "file-saver";
 import type { StudyCard } from "@/lib/study/rules";
+import { startPdf } from "./htmlPdf";
 import { fileName } from "./notes";
 
 const subtitle = (c: StudyCard) => `${c.kind === "missed" ? "Questions to review" : "Key concepts"}, pages ${c.from} to ${c.to}`;
@@ -26,27 +27,13 @@ export function cardsToDocx(cards: StudyCard[], book: string): Document {
   });
 }
 
+export const cardsDocxBlob = (cards: StudyCard[], book: string) => Packer.toBlob(cardsToDocx(cards, book));
 export async function exportCardsToDocx(cards: StudyCard[], book: string) {
-  saveAs(await Packer.toBlob(cardsToDocx(cards, book)), `${fileName(book)} cards.docx`);
+  saveAs(await cardsDocxBlob(cards, book), `${fileName(book)} cards.docx`);
 }
 
-async function base64(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("font missing");
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-export async function exportCardsToPdf(cards: StudyCard[], book: string) {
-  const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
-  // PDF's built-in fonts have no ₹, Greek or maths symbols.
-  for (const [file, style] of [["DejaVuSans.ttf", "normal"], ["DejaVuSans-Bold.ttf", "bold"]]) {
-    pdf.addFileToVFS(file, await base64(`/fonts/${file}`));
-    pdf.addFont(file, "DejaVu", style);
-  }
+export async function cardsPdfBlob(cards: StudyCard[], book: string): Promise<Blob> {
+  const pdf = await startPdf([book, ...cards.flatMap((c) => [c.title, ...c.points.flatMap((p) => [p.text, p.answer ?? ""])])].join(" "));
   const W = pdf.internal.pageSize.getWidth();
   const H = pdf.internal.pageSize.getHeight();
   const M = 48;
@@ -93,5 +80,9 @@ export async function exportCardsToPdf(cards: StudyCard[], book: string) {
     });
     y += 21;
   });
-  pdf.save(`${fileName(book)} cards.pdf`);
+  return pdf.output("blob");
+}
+
+export async function exportCardsToPdf(cards: StudyCard[], book: string) {
+  saveAs(await cardsPdfBlob(cards, book), `${fileName(book)} cards.pdf`);
 }

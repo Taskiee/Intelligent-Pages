@@ -182,6 +182,21 @@ export function retrySave(scope: string, key: string) {
   } else save(e, 0);
 }
 
+/** The latest copy, for something that isn't on the screen. */
+export async function readStudyState<T>(scope: string, key: string, initial: T): Promise<T> {
+  const e = entries.get(`${scope}:${key}`);
+  if (e?.ready) return (e.value as T | undefined) ?? initial;
+  let here: { value: T; updatedAt: number } | null = null;
+  try {
+    here = JSON.parse(localStorage.getItem(storageKey(scope, key)) ?? "null");
+  } catch {
+    // Unreadable, so only the account's copy counts.
+  }
+  const { data, error } = await createClient().from("study_state").select("value, updated_at").eq("scope", scope).eq("key", key).maybeSingle();
+  if (error && !here) throw new Error("This couldn't be loaded. Check your connection and try again.");
+  return data && (!here || Date.parse(data.updated_at) >= here.updatedAt) ? (data.value as T) : (here?.value ?? initial);
+}
+
 /** Saves something new outside a component, where nothing is stored under this key yet. */
 export function putStudyState(scope: string, key: string, value: unknown) {
   const e = getEntry<unknown>(scope, key, value);

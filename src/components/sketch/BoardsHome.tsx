@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CircleCheck, Ellipsis, Heart, PenLine, Pencil, Plus, RotateCcw, Trash2, Workflow } from "lucide-react";
+import { CircleCheck, Ellipsis, Heart, PenLine, Pencil, Plus, RotateCcw, Share2, Trash2, Workflow } from "lucide-react";
 import { Section } from "@/components/library/Dashboard";
 import { Page } from "@/components/shell/AppShell";
 import { useWorkspace } from "@/components/shell/Workspace";
+import ShareDialog from "@/components/share/ShareDialog";
 import Dialog from "@/components/ui/Dialog";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import { useBoards, type BoardMeta, type TemplateId } from "@/hooks/useBoards";
+import type { ShareItem } from "@/lib/share/files";
 import { cn } from "@/lib/utils";
 import { ago, greeting } from "@/lib/when";
 import { TEMPLATES } from "./templates";
@@ -97,6 +99,7 @@ function BoardCard({ board }: { board: BoardMeta }) {
   const { put, remove } = useBoards();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const [title, setTitle] = useState(board.title);
+  const [sharing, setSharing] = useState<ShareItem | null>(null);
   return (
     <li className="card relative p-3.5">
       <Link href={`/sketch/board/${board.id}`} className="block rounded-md">
@@ -111,12 +114,14 @@ function BoardCard({ board }: { board: BoardMeta }) {
           {(close) => (
             <>
               <MenuItem onClick={() => (put(board.id, { done: !board.done }), close())}>{board.done ? <RotateCcw size={16} /> : <CircleCheck size={16} />}{board.done ? "Reopen" : "Mark as finished"}</MenuItem>
+              {board.thumb && <MenuItem onClick={() => (close(), setSharing({ kind: "board", title: board.title, id: board.id }))}><Share2 size={16} />Share</MenuItem>}
               <MenuItem onClick={() => (close(), setTitle(board.title), setDialog("rename"))}><Pencil size={16} />Rename</MenuItem>
               <MenuItem danger onClick={() => (close(), setDialog("delete"))}><Trash2 size={16} />Delete</MenuItem>
             </>
           )}
         </Menu>
       </div>
+      {sharing && <ShareDialog item={sharing} onClose={() => setSharing(null)} />}
       {dialog === "rename" && (
         <Dialog title="Rename whiteboard" onClose={() => setDialog(null)}>
           <form onSubmit={(e) => (e.preventDefault(), title.trim() && put(board.id, { title: title.trim() }), setDialog(null))}>
