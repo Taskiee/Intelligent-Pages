@@ -14,7 +14,7 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 const isApp = (url) =>
   (url.origin === self.location.origin && /^\/(_next\/static|fonts|tts|excalidraw)\/|^\/pdf\.worker|^\/icon/.test(url.pathname)) ||
   (url.host === "cdn.jsdelivr.net" && /tesseract|transformers/.test(url.pathname));
-const isPage = (path) => path === "/library" || path === "/cards" || path === "/quiz" || /^\/book\/[\w-]+$/.test(path);
+const isPage = (path) => path === "/library" || path === "/cards" || path === "/quiz" || path === "/planner" || path === "/collections" || /^\/book\/[\w-]+$/.test(path);
 
 async function appFile(request) {
   const cache = await caches.open(APP);
@@ -64,5 +64,14 @@ self.addEventListener("message", (e) => {
     // Files from old versions of the app go first.
     const keys = (await cache.keys()).filter((k) => /\/_next\/static\//.test(k.url));
     await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_APP)).map((k) => cache.delete(k)));
+  })());
+});
+
+// A reminder was pressed: bring the app forward.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    return open ? open.focus() : self.clients.openWindow("/planner");
   })());
 });

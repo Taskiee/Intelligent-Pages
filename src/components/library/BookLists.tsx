@@ -3,15 +3,18 @@
 import { Page } from "@/components/shell/AppShell";
 import { useWorkspace } from "@/components/shell/Workspace";
 import { useState } from "react";
+import { NO_FILTER, findBooks } from "@/lib/library";
 import { BookGrid } from "./BookCards";
+import BookFinder from "./BookFinder";
 
 export function RecentBooks() {
   const { books } = useWorkspace();
-  const [query, setQuery] = useState("");
-  const shown = books.filter((b) => b.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const [finder, setFinder] = useState(NO_FILTER);
+  const shown = findBooks(books, finder);
   return (
-    <Page title="Recent books" intro="Everything in your library, last opened first." action={books.length > 4 && <input type="search" aria-label="Search your books" placeholder="Search your books" value={query} onChange={(e) => setQuery(e.target.value)} className="field w-full sm:w-64" />}>
-      {shown.length ? <BookGrid books={shown} /> : <p className="text-muted">{books.length ? `No book matches “${query}”.` : "Books you open will be listed here."}</p>}
+    <Page title="Recent books" intro="Everything in your library, last opened first.">
+      {books.length > 1 && <div className="mb-6"><BookFinder value={finder} onChange={setFinder} /></div>}
+      {shown.length ? <BookGrid books={shown} /> : <p className="text-muted">{books.length ? "No book matches your search." : "Books you open will be listed here."}</p>}
     </Page>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CircleHelp, Ellipsis, Focus, Heart, NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { CalendarPlus, CircleHelp, Ellipsis, Focus, FolderPlus, Heart, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/components/shell/Workspace";
 import Dialog from "@/components/ui/Dialog";
 import Menu, { MenuItem } from "@/components/ui/Menu";
@@ -12,6 +12,7 @@ import { percentRead } from "@/lib/progress";
 import type { Book } from "@/lib/types/database.types";
 import { cn } from "@/lib/utils";
 import { ago } from "@/lib/when";
+import { AddToDialog } from "./CollectionDialogs";
 import Cover from "./Cover";
 
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
@@ -37,7 +38,7 @@ export function ContinueCard({ book }: { book: Book }) {
 export function BookCard({ book }: { book: Book }) {
   const { openedAt, isFavorite, toggleFavorite, rename, remove } = useWorkspace();
   const router = useRouter();
-  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "delete" | "collect" | null>(null);
   const [title, setTitle] = useState(book.title);
   const [busy, setBusy] = useState(false);
   const favorite = isFavorite(book.id);
@@ -59,6 +60,8 @@ export function BookCard({ book }: { book: Book }) {
             <>
               <MenuItem onClick={() => router.push(`/book/${book.id}?focus=1`)}><Focus size={16} />Read in focus mode</MenuItem>
               <MenuItem onClick={() => router.push(`/notes?book=${book.id}`)}><NotebookPen size={16} />Notes</MenuItem>
+              <MenuItem onClick={() => router.push(`/planner?plan=${book.id}`)}><CalendarPlus size={16} />Plan reading time</MenuItem>
+              <MenuItem onClick={() => (close(), setDialog("collect"))}><FolderPlus size={16} />Add to collection</MenuItem>
               <MenuItem onClick={() => router.push(`/quiz?book=${book.id}`)}><CircleHelp size={16} />Quiz</MenuItem>
               <MenuItem onClick={() => (close(), setTitle(book.title), setDialog("rename"))}><Pencil size={16} />Rename</MenuItem>
               <MenuItem danger onClick={() => (close(), setDialog("delete"))}><Trash2 size={16} />Delete</MenuItem>
@@ -66,6 +69,7 @@ export function BookCard({ book }: { book: Book }) {
           )}
         </Menu>
       </div>
+      {dialog === "collect" && <AddToDialog kind="books" item={book.id} title={book.title} onClose={() => setDialog(null)} />}
       {dialog === "rename" && (
         <Dialog title="Rename book" onClose={() => setDialog(null)}>
           <form onSubmit={async (e) => (e.preventDefault(), await rename(book, title), setDialog(null))}>

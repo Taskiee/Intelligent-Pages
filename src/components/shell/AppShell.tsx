@@ -3,23 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, BookOpen, ChevronLeft, CircleHelp, Clock, Ellipsis, Focus, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Signature, X, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Signature, X, type LucideIcon } from "lucide-react";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
-import { useNotices } from "@/hooks/useNotices";
 import { useReview } from "@/hooks/useReview";
 import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { ago } from "@/lib/when";
+import Bell from "./Bell";
 import { useWorkspace } from "./Workspace";
 
 type Item = { href: string; label: string; icon: LucideIcon };
 const READING: Item[] = [
   { href: "/library", label: "Library", icon: Library },
   { href: "/recent", label: "Recent books", icon: Clock },
+  { href: "/collections", label: "Collections", icon: Folder },
   { href: "/favorites", label: "Favorites", icon: Heart },
-  { href: "/focus", label: "Focus mode", icon: Focus },
+  { href: "/planner", label: "Planner", icon: CalendarCheck },
   { href: "/notes", label: "Notes", icon: NotebookPen },
   { href: "/quiz", label: "Quiz", icon: CircleHelp },
   { href: "/cards", label: "Cards", icon: Layers },
@@ -40,7 +40,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { person } = useWorkspace();
-  const { notices, unread, markRead, clear } = useNotices();
   const { due } = useReview();
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [pathname]);
@@ -101,19 +100,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {!home && <Link href="/library" className="btn btn-quiet btn-icon hidden sm:inline-flex" aria-label="Back to library" title="Back to library"><ChevronLeft size={19} /></Link>}
           <p className="min-w-0 flex-1 truncate pl-1 text-[17px] font-semibold">{title}</p>
           <ThemeToggle />
-          <Menu
-            label={unread ? "Notifications, new" : "Notifications"}
-            onOpen={markRead}
-            panelClass="top-11 w-[min(340px,calc(100vw-2rem))]"
-            icon={<span className="relative"><Bell size={19} />{unread && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-mark" />}</span>}
-          >
-            {() => notices.length ? (
-              <>
-                <ul className="max-h-80 overflow-auto">{notices.map((n) => <li key={n.id} className="px-2.5 py-2 text-sm"><p>{n.text}</p><p className="mt-0.5 text-xs text-muted">{ago(n.at)}</p></li>)}</ul>
-                <div className="mt-1 border-t border-line pt-1"><MenuItem onClick={clear}>Clear all</MenuItem></div>
-              </>
-            ) : <p className="px-2.5 py-3 text-sm text-muted">Finished timers, tasks and uploads show up here.</p>}
-          </Menu>
+          <Bell />
           <Link href="/settings" aria-label="Your settings" className="ml-2 rounded-full"><Avatar initials={person.initials} /></Link>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>

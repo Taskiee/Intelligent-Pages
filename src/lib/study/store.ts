@@ -19,6 +19,8 @@ type Entry = {
   localAt?: number;
   /** The last save didn't reach the account. */
   unsaved?: boolean;
+  /** A save is waiting or on its way. */
+  saving?: boolean;
   /** Date of the account copy that this one was last the same as. */
   synced?: number;
   /** The account copy has arrived, or can't. Until then edits are queued so they land on top of it. */
@@ -106,6 +108,7 @@ async function load(e: Entry) {
 
 function save(e: Entry, delay: number) {
   if (e.timer) clearTimeout(e.timer);
+  e.saving = true;
   e.timer = setTimeout(async () => {
     e.timer = null;
     if (!owner) return;
@@ -123,6 +126,8 @@ function save(e: Entry, delay: number) {
       keepHere(e);
     }
     if (error) console.warn(`[study] ${e.key} is only saved on this device:`, error.message);
+    if (!e.timer) e.saving = false;
+    e.listeners.forEach((l) => l());
   }, delay);
 }
 
@@ -160,6 +165,21 @@ if (typeof window !== "undefined")
 export function useStudyReady(scope: string, key: string): boolean {
   const entry = getEntry<unknown>(scope, key, undefined);
   return useSyncExternalStore((l) => (entry.listeners.add(l), () => void entry.listeners.delete(l)), () => entry.ready, () => false);
+}
+
+export type SaveStatus = "loading" | "saving" | "saved" | "error";
+/** Whether the account has the latest copy, for screens that say so. "error" means it's only on this device. */
+export function useSaveStatus(scope: string, key: string): SaveStatus {
+  const entry = getEntry<unknown>(scope, key, undefined);
+  return useSyncExternalStore((l) => (entry.listeners.add(l), () => void entry.listeners.delete(l)), () => (!entry.ready ? "loading" : entry.saving ? "saving" : entry.offline || entry.unsaved ? "error" : "saved"), () => "loading");
+}
+export function retrySave(scope: string, key: string) {
+  const e = entries.get(`${scope}:${key}`);
+  if (!e) return;
+  if (e.offline) {
+    e.loaded = false;
+    void load(e);
+  } else save(e, 0);
 }
 
 /** Saves something new outside a component, where nothing is stored under this key yet. */

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { settle, type StudyTask, type StudyTimer } from "@/lib/study/rules";
-import { useStudyState } from "@/lib/study/store";
+import { planNotices, type Notice } from "@/lib/study/notices";
+import { useStudyReady, useStudyState } from "@/lib/study/store";
 
 const NO_TIMERS: StudyTimer[] = [];
 const NO_TASKS: StudyTask[] = [];
@@ -21,8 +22,8 @@ export function useNow(active: boolean) {
   return now;
 }
 
-/** Finishes timers and tasks on time, even while their panel is closed. */
-export function useStudyClock(notify: (text: string) => void) {
+/** Finishes timers and tasks on time and gives reminders, whichever screen is open. */
+export function useStudyClock(notify: (text: string, taskId?: string) => void, post: (notices: Notice[]) => void) {
   const [timers, setTimers] = useTimers();
   const [tasks, setTasks] = useTasks();
   const latest = useRef({ timers, tasks });
@@ -33,7 +34,7 @@ export function useStudyClock(notify: (text: string) => void) {
     const check = () => {
       const now = Date.now();
       latest.current.timers.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Your ${t.duration / 60}-minute timer has finished.`));
-      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Time's up for “${t.title}”. Marked as done.`));
+      latest.current.tasks.filter((t) => t.endsAt && t.endsAt <= now).forEach((t) => notify(`Time's up for “${t.title}”. Marked as done.`, t.id));
       setTimers((prev) => settle(prev, now));
       setTasks((prev) => settle(prev, now));
     };
@@ -41,4 +42,22 @@ export function useStudyClock(notify: (text: string) => void) {
     const id = setInterval(check, 250);
     return () => clearInterval(id);
   }, [running, setTimers, setTasks, notify]);
+
+  // Waits for the account's copy, which knows about reminders given on another device.
+  const tasksReady = useStudyReady("global", "tasks");
+  const noticesReady = useStudyReady("global", "notices");
+  const ready = tasksReady && noticesReady;
+  useEffect(() => {
+    if (!ready) return;
+    const check = () => {
+      const { notices, told } = planNotices(latest.current.tasks, Date.now());
+      if (!notices.length) return;
+      post(notices);
+      setTasks((prev) => prev.map((t) => (told.has(t.id) ? { ...t, reminded: told.get(t.id) } : t)));
+    };
+    check();
+    const id = setInterval(check, 5000);
+    document.addEventListener("visibilitychange", check);
+    return () => (clearInterval(id), document.removeEventListener("visibilitychange", check));
+  }, [ready, post, setTasks]);
 }

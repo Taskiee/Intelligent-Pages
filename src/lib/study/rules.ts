@@ -19,7 +19,23 @@ export type Countdown = {
   done: boolean;
 };
 export type StudyTimer = Countdown & { id: string };
-export type StudyTask = Countdown & { id: string; title: string; day: string };
+export type StudyTask = Countdown & {
+  id: string;
+  title: string;
+  /** Local day it's planned for (2026-12-25). */
+  day: string;
+  /** Local start time (09:30). Missing when it can be done any time that day. */
+  start?: string;
+  /** Minutes before the start to be reminded. Missing for no reminder. */
+  remind?: number;
+  bookId?: string;
+  /** Dropped on purpose, so it isn't counted as missed. */
+  cancelled?: boolean;
+  /** The reminder already given, so it isn't given twice. */
+  reminded?: string;
+  /** Shared by the copies of a repeated item. */
+  series?: string;
+};
 
 export const newCountdown = (minutes: number): Countdown => ({ duration: minutes * 60, endsAt: null, left: minutes * 60, done: false });
 export const secondsLeft = (c: Countdown, now: number) => (c.endsAt ? Math.min(c.duration, Math.max(0, Math.ceil((c.endsAt - now) / 1000))) : c.left);
@@ -50,7 +66,7 @@ export function checkNewTimer(timers: StudyTimer[], minutes: number, editingId?:
 }
 export function checkNewTask(tasks: StudyTask[], minutes: number, day: string): string | null {
   if (checkMinutes(minutes)) return checkMinutes(minutes);
-  if (tasks.filter((t) => t.day === day).length >= LIMITS.tasksPerDay) return `You've reached ${LIMITS.tasksPerDay} tasks for today.`;
+  if (tasks.filter((t) => t.day === day && !t.cancelled).length >= LIMITS.tasksPerDay) return `You've reached ${LIMITS.tasksPerDay} tasks for ${day === dayKey() ? "today" : "that day"}.`;
   return null;
 }
 export function checkStartTask(tasks: StudyTask[]): string | null {

@@ -5,6 +5,7 @@ import { useStudyClock } from "@/hooks/useStudyClock";
 
 /** Keeps timers and tasks finishing on time on every screen. */
 export default function StudyClock() {
-  useStudyClock(useNotices().notify);
+  const { notify, post } = useNotices();
+  useStudyClock(notify, post);
   return null;
 }

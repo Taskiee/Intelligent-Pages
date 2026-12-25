@@ -35,6 +35,8 @@ export function useNotes(bookId: string, userId: string) {
       { onConflict: "book_id" }
     );
     if (latest.current === content) setStatus(error ? "error" : "saved");
+    // The note cards may have loaded just before this save finished.
+    if (!error) window.dispatchEvent(new Event("notes-saved"));
   }, [bookId, userId]);
 
   useEffect(() => {
