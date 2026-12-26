@@ -4,7 +4,7 @@ export const alertState = (): AlertState => (typeof window === "undefined" || !(
 
 export async function alertDevice(title: string, body: string) {
   if (alertState() !== "granted" || document.visibilityState === "visible") return;
-  const options = { body, icon: "/icon-owld-192.png", tag: title };
+  const options = { body, icon: "/icon-owld-round-192.png", tag: title };
   try {
     // Phones only allow these through the offline worker.
     const worker = await navigator.serviceWorker?.getRegistration();

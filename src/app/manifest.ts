@@ -7,7 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: NAME, short_name: NAME, description: TAGLINE,
     start_url: "/library", display: "standalone", background_color: "#1ba3bb", theme_color: "#0a0a0a",
     icons: [
-      { src: "/icon-owld-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-owld-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icon-owld-round-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-owld-round-512.png", sizes: "512x512", type: "image/png" },
+      // Phones cut this one to their own shape, so its teal runs to the edges.
       { src: "/icon-owld-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };

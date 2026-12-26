@@ -5,7 +5,7 @@ const PAGES = "vbr-pages-v1"; // the library and opened books
 const KEEP = [APP, PAGES, "vbr-data-v1", "vbr-books-v1", "vbr-narration-v1", "transformers-cache", "kokoro-voices"];
 const MAX_APP = 700;
 
-self.addEventListener("install", (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(["/offline.html", "/icon-owld.svg"])).then(() => self.skipWaiting())));
+self.addEventListener("install", (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(["/offline.html", "/icon-owld-round.svg"])).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const name of await caches.keys()) if (name.startsWith("vbr-") && !KEEP.includes(name)) await caches.delete(name);
   await self.clients.claim();
