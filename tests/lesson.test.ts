@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestPages, canStudy, cleanLesson, cleanParts, leftToEarn, played, toSeconds } from "@/lib/lesson";
+import { bestPages, canStudy, cleanLesson, cleanLines, cleanParts, leftToEarn, lineAt, played, titleTopic, toSeconds } from "@/lib/lesson";
 
 const q = (n: number) => ({ prompt: `Q${n}`, options: ["a", "b", "c", "d"], correctIndex: 1, explanation: "e" });
 describe("video lessons", () => {
@@ -23,5 +23,17 @@ describe("video lessons", () => {
     const hits = bestPages(rows, ["Duration", "Convexity"]);
     expect(hits.map((h) => [h.bookId, h.page])).toEqual([["a", 3], ["a", 1]]);
     expect(hits[0].text).toMatch(/^Duration measures/);
+  });
+  it("puts every transcript piece on the video's own clock", () => {
+    const said = [{ t: "0:03", text: " One  two " }, { t: "0:40", text: "Three" }, { t: "x", text: "No time" }, { t: "0:50", text: "" }];
+    expect(cleanLines(said, 0, 900)).toEqual([{ t: 3, text: "One two" }, { t: 40, text: "Three" }]);
+    // Counted from the piece, and from the video.
+    expect(cleanLines(said, 900, 1800).map((l) => l.t)).toEqual([903, 940]);
+    expect(cleanLines([{ t: "15:03", text: "a" }, { t: "15:40", text: "b" }, { t: "15:20", text: "c" }, { t: "40:00", text: "past" }], 900, 1800).map((l) => l.t)).toEqual([903, 940, 940]);
+    const lines = cleanLines(said, 0, 900);
+    expect([lineAt(lines, 0), lineAt(lines, 3), lineAt(lines, 39), lineAt(lines, 500)]).toEqual([-1, 0, 0, 1]);
+  });
+  it("turns a title into something to search for", () => {
+    expect(["Understanding WACC | Cost of Capital", "🔥 Bond Duration Explained - CFA Level 1", "Put-Call Parity", "#1"].map(titleTopic)).toEqual(["Understanding WACC", "Bond Duration Explained", "Put-Call Parity", "1"]);
   });
 });

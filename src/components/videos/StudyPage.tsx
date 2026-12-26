@@ -134,7 +134,7 @@ function VideoCard({ video: v, last }: { video: StudyVideo; /** Fourth in a line
       </div>
       {removing && (
         <Dialog title="Remove this video?" description={`“${v.title}” and the notes you took on it leave your list. It stays on YouTube.`} onClose={() => setRemoving(false)}>
-          <div className="flex justify-end gap-2"><button className="btn btn-quiet" onClick={() => setRemoving(false)}>Cancel</button><button className="btn border-transparent bg-danger text-canvas hover:bg-danger/85" onClick={() => (setRemoving(false), setVideos((prev) => prev.filter((x) => x.id !== v.id)), void forgetStudyState("global", `video:${v.id}`), void forgetStudyState("global", `lesson:${v.id}`))}>Remove</button></div>
+          <div className="flex justify-end gap-2"><button className="btn btn-quiet" onClick={() => setRemoving(false)}>Cancel</button><button className="btn border-transparent bg-danger text-canvas hover:bg-danger/85" onClick={() => (setRemoving(false), setVideos((prev) => prev.filter((x) => x.id !== v.id)), void forgetStudyState("global", `video:${v.id}`), void forgetStudyState("global", `lesson:${v.id}`), void forgetStudyState("global", `transcript:${v.id}`))}>Remove</button></div>
         </Dialog>
       )}
     </li>

@@ -16,6 +16,8 @@ export type AiRequest = {
   image?: string;
   /** Address of a public YouTube video. Only Gemini can watch one. */
   video?: string;
+  /** Only this part of it, in seconds. */
+  clip?: { from: number; to: number };
 };
 type Attempt = { provider: ProviderName; model: string };
 
@@ -140,7 +142,7 @@ async function callGemini(model: string, req: AiRequest, timeout: number, signal
     role: t.role === "assistant" ? "model" : "user",
     parts: [
       ...(req.image && i === req.turns.length - 1 ? [{ inlineData: { mimeType: "image/jpeg", data: req.image } }] : []),
-      ...(req.video && i === req.turns.length - 1 ? [{ fileData: { fileUri: req.video }, ...(plain ? {} : { videoMetadata: { fps: 0.2 } }) }] : []),
+      ...(req.video && i === req.turns.length - 1 ? [{ fileData: { fileUri: req.video }, ...(plain && !req.clip ? {} : { videoMetadata: { ...(plain ? {} : { fps: 0.2 }), ...(req.clip ? { startOffset: `${Math.floor(req.clip.from)}s`, endOffset: `${Math.ceil(req.clip.to)}s` } : {}) } }) }] : []),
       { text: t.content },
     ],
   }));

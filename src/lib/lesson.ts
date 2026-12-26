@@ -63,3 +63,29 @@ export function bestPages(rows: { book_id: string; page_number: number; content:
   const taken = new Map<string, number>();
   return [...pages.values()].sort((a, b) => b.score - a.score || a.page - b.page).filter((p) => (taken.set(p.bookId, (taken.get(p.bookId) ?? 0) + 1), taken.get(p.bookId)! <= 2)).slice(0, most);
 }
+
+// ── Transcript ───────────────────────────────────────────────────────────────
+
+export type Line = { t: number; text: string };
+/** `upTo` is how far into the video it has been written. */
+export type Transcript = { title: string; lines: Line[]; upTo: number };
+/** Written a piece at a time, so the start can be read while the rest is on its way. */
+export const PIECE = 15 * 60;
+
+/** AI may count a piece's times from the start of the video or of the piece. Both end up as video times. */
+export function cleanLines(raw: unknown, from: number, to: number): Line[] {
+  const lines = (Array.isArray(raw) ? raw : []).flatMap((l): Line[] => {
+    const t = toSeconds(l?.t);
+    const text = typeof l?.text === "string" ? l.text.replace(/\s+/g, " ").trim() : "";
+    return t === null || !text ? [] : [{ t, text }];
+  });
+  const fromPiece = from > 0 && lines.length > 0 && lines.filter((l) => l.t < from - 5).length > lines.length / 2;
+  let last = from;
+  return lines.map((l) => ({ ...l, t: l.t + (fromPiece ? from : 0) })).filter((l) => l.t >= from - 5 && l.t <= to + 5).map((l) => ({ ...l, t: (last = Math.max(last, Math.min(l.t, to))) }));
+}
+/** The line being spoken. */
+export const lineAt = (lines: Line[], t: number) => lines.reduce((at, l, i) => (l.t <= t + 0.4 ? i : at), -1);
+export const transcriptText = (tr: Transcript, clock: (s: number) => string) => tr.lines.map((l) => `${clock(l.t)}  ${l.text}`).join("\n");
+
+/** What to search for when a video was added by its link: its title without the channel's decoration. */
+export const titleTopic = (title: string) => (title.split(/\s[|–—•]\s|\s-\s/)[0].replace(/[#"“”]|\p{Extended_Pictographic}/gu, " ").replace(/\s+/g, " ").trim() || title).slice(0, 80);

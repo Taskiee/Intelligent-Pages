@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "@/components/shell/Workspace";
-import { playQuiz, type SavedQuiz } from "@/hooks/useQuiz";
+import { playQuiz, useQuizMode, type QuizMode, type SavedQuiz } from "@/hooks/useQuiz";
 import { useQuizRewards } from "@/hooks/useQuizRewards";
 import { useReview } from "@/hooks/useReview";
 import { bestPages, canStudy, type Lesson, type LessonFacts, type PageHit } from "@/lib/lesson";
@@ -24,7 +24,7 @@ function ask(id: string, title: string, length: number): Promise<LessonFacts> {
   }
   return p;
 }
-const fresh = (questions: SavedQuiz["questions"]): SavedQuiz => ({ mode: "one", questions, concepts: null, range: null, answers: {}, at: 0, submitted: false });
+const fresh = (questions: SavedQuiz["questions"], mode: QuizMode): SavedQuiz => ({ mode, questions, concepts: null, range: null, answers: {}, at: 0, submitted: false });
 
 /** A video's quiz, key moments and terms. Made once, a little after watching starts, then kept. */
 export function useLesson(id: string, title: string, length: number, started: boolean) {
@@ -32,12 +32,13 @@ export function useLesson(id: string, title: string, length: number, started: bo
   const ready = useStudyReady("global", `lesson:${id || "none"}`);
   const [state, setState] = useState<{ id: string; busy: boolean; error: string | null }>({ id, busy: false, error: null });
   const mine = state.id === id ? state : { busy: false, error: null };
+  const [usual] = useQuizMode();
   const able = !!id && canStudy(length);
   const make = useCallback(async () => {
     setState({ id, busy: true, error: null });
     try {
       const facts = await ask(id, title, length);
-      setLesson((prev) => prev ?? { title, parts: facts.parts, terms: facts.terms, quiz: fresh(facts.questions), at: new Date().toISOString() });
+      setLesson((prev) => prev ?? { title, parts: facts.parts, terms: facts.terms, quiz: fresh(facts.questions, "one"), at: new Date().toISOString() });
       setState({ id, busy: false, error: null });
     } catch (e) {
       setState({ id, busy: false, error: e instanceof TypeError ? "The quiz couldn't be made. Check your connection." : (e as Error).message });
@@ -47,6 +48,7 @@ export function useLesson(id: string, title: string, length: number, started: bo
     if (ready && able && started && !lesson && !mine.busy && !mine.error) void make();
   }, [ready, able, started, lesson, mine.busy, mine.error, make]);
 
+  const [, setUsual] = useQuizMode();
   const reward = useQuizRewards();
   const { add: revise } = useReview();
   const play = lesson && playQuiz(lesson.quiz, (quiz) => setLesson({ ...lesson, quiz }), (done) => {
@@ -54,7 +56,13 @@ export function useLesson(id: string, title: string, length: number, started: bo
     revise(done.questions.filter((q) => done.answers[q.id] !== q.correctIndex).map((q) => ({ question: q.prompt, answer: q.options[q.correctIndex], source: lesson.title })));
     return done;
   });
-  return { lesson, play, able, busy: mine.busy, error: mine.error, make, again: () => lesson && setLesson({ ...lesson, quiz: fresh(lesson.quiz.questions) }) };
+  return { lesson, play, able, busy: mine.busy, error: mine.error, make, mode: lesson && Object.keys(lesson.quiz.answers).length ? lesson.quiz.mode ?? "one" : usual,
+    /** Starts, or starts over, with the chosen way of seeing answers. */
+    begin: (mode: QuizMode) => {
+      setUsual(mode);
+      if (lesson) setLesson({ ...lesson, quiz: fresh(lesson.quiz.questions, mode) });
+    },
+  };
 }
 
 /** Pages in the reader's own books that cover the same terms. */
