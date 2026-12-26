@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "@/components/shell/Workspace";
 import { buildBank, type ArcadeQuestion, type BankQuiz } from "@/lib/arcade/bank";
+import type { Lesson } from "@/lib/lesson";
 import { useStudyState } from "@/lib/study/store";
 import { createClient } from "@/lib/supabase/client";
 import type { SavedQuiz } from "./useQuiz";
@@ -33,7 +34,7 @@ export function useBank() {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     setFailed(false);
-    const { data, error } = await createClient().from("study_state").select("scope, key, value").or('key.eq.quiz,key.like."quizSession:*"');
+    const { data, error } = await createClient().from("study_state").select("scope, key, value").or('key.eq.quiz,key.like."quizSession:*",key.like."lesson:*"');
     setFailed(!!error);
     setSaved((prev) => data ?? prev ?? []);
   }, []);
@@ -41,11 +42,12 @@ export function useBank() {
   const questions = useMemo<ArcadeQuestion[]>(() => {
     if (!saved || !ready) return [];
     const quizzes = saved.flatMap((s): BankQuiz[] => {
-      const quiz = s.value as SavedQuiz | null;
+      const lesson = s.key.startsWith("lesson:") ? (s.value as Lesson | null) : null;
+      const quiz = lesson ? lesson.quiz : (s.value as SavedQuiz | null);
       if (!quiz?.questions?.length) return [];
       const session = sessions.find((x) => `quizSession:${x.id}` === s.key);
       const bookId = s.key === "quiz" ? s.scope : session?.bookId;
-      const source = books.find((b) => b.id === bookId)?.title ?? session?.title;
+      const source = books.find((b) => b.id === bookId)?.title ?? session?.title ?? lesson?.title;
       return source ? [{ source, bookId, questions: quiz.questions, answers: quiz.answers ?? {} }] : [];
     });
     return buildBank(quizzes, items.map((i) => i.question));

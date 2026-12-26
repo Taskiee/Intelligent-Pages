@@ -14,6 +14,8 @@ export type AiRequest = {
   maxTokens?: number;
   /** Base64 JPEG. */
   image?: string;
+  /** Address of a public YouTube video. Only Gemini can watch one. */
+  video?: string;
 };
 type Attempt = { provider: ProviderName; model: string };
 
@@ -46,22 +48,22 @@ function list(value: string | undefined, fallback: string[]) {
 
 export const providerLabel = (p: ProviderName) => LABEL[p];
 
-function attempts(needsImage: boolean): Attempt[] {
+function attempts(needsImage: boolean, geminiOnly: boolean): Attempt[] {
   const order = list(process.env.AI_PROVIDER_ORDER, ["gemini", "groq", "xai"]) as ProviderName[];
   return order
-    .filter((p) => p in LABEL && KEY[p])
+    .filter((p) => p in LABEL && KEY[p] && (!geminiOnly || p === "gemini"))
     .flatMap((provider) => (needsImage ? PICTURE_MODELS : MODELS)[provider].map((model) => ({ provider, model })));
 }
 
 /** `check` can reject a badly formed answer, which moves on to the next model. */
 export async function generate<T = string>(req: AiRequest, check?: (text: string) => T): Promise<{ value: T; provider: ProviderName }> {
-  const queue = attempts(!!req.image);
+  const queue = attempts(!!req.image, !!req.video);
   if (!queue.length)
     throw new AiError(
-      req.image ? "Gemini isn't set up. Add GEMINI_API_KEY to use Gemini AI extraction." : "No AI service is set up. Add GEMINI_API_KEY or GROQ_API_KEY (both have free tiers).",
+      req.video ? "Gemini isn't set up. Add GEMINI_API_KEY to get quizzes on videos." : req.image ? "Gemini isn't set up. Add GEMINI_API_KEY to use Gemini AI extraction." : "No AI service is set up. Add GEMINI_API_KEY or GROQ_API_KEY (both have free tiers).",
       "not_configured"
     );
-  const deadline = Date.now() + 52_000;
+  const deadline = Date.now() + (req.video ? 165_000 : 52_000);
   let limited = 0;
   let tried = 0;
   const run = async (attempt: Attempt, signal: AbortSignal): Promise<{ value: T; provider: ProviderName }> => {
@@ -78,7 +80,7 @@ export async function generate<T = string>(req: AiRequest, check?: (text: string
       throw err;
     }
   };
-  const answer = await firstAnswer(queue, run, () => deadline - Date.now() > 3000);
+  const answer = await firstAnswer(queue, run, () => deadline - Date.now() > 3000, req.video ? VIDEO_SLOW_MS : SLOW_MS);
   if (answer) return answer;
   if (tried && limited === tried) throw new AiError("The free AI limit has been reached for now. Wait a minute and try again.", "limit");
   throw new AiError("The AI service didn't give a usable answer. Try again.", "failed");
@@ -86,6 +88,8 @@ export async function generate<T = string>(req: AiRequest, check?: (text: string
 
 /** A model this slow gets company: the next one starts too, and the first good answer wins. */
 const SLOW_MS = 12_000;
+/** Videos are slow by nature, and each try uses up free minutes of video. */
+const VIDEO_SLOW_MS = 100_000;
 
 /** Tries each in order, moving on at once after a failure, or alongside one that is slow. Null when all fail. */
 export function firstAnswer<A, R>(queue: A[], run: (a: A, signal: AbortSignal) => Promise<R>, canStart: () => boolean, slowMs = SLOW_MS): Promise<R | null> {
@@ -131,20 +135,23 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
 }
 
 async function callGemini(model: string, req: AiRequest, timeout: number, signal: AbortSignal): Promise<string> {
-  const contents = req.turns.map((t, i) => ({
+  // A small picture every five seconds, plus the sound, keeps an hour of video inside the free limits.
+  const contents = (plain: boolean) => req.turns.map((t, i) => ({
     role: t.role === "assistant" ? "model" : "user",
     parts: [
       ...(req.image && i === req.turns.length - 1 ? [{ inlineData: { mimeType: "image/jpeg", data: req.image } }] : []),
+      ...(req.video && i === req.turns.length - 1 ? [{ fileData: { fileUri: req.video }, ...(plain ? {} : { videoMetadata: { fps: 0.2 } }) }] : []),
       { text: t.content },
     ],
   }));
-  const body = (thinking: boolean) => ({
+  const body = (thinking: boolean, plain = false) => ({
     systemInstruction: { parts: [{ text: req.system }] },
-    contents,
+    contents: contents(plain),
     generationConfig: {
       // Thinking counts against this number, so it is generous.
       maxOutputTokens: (req.maxTokens ?? 2000) + 4000,
       ...(req.json ? { responseMimeType: "application/json" } : {}),
+      ...(req.video && !plain ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
       ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
     },
   });
@@ -152,6 +159,7 @@ async function callGemini(model: string, req: AiRequest, timeout: number, signal
   const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const headers = { "x-goog-api-key": KEY.gemini! };
   const data = await post(url, headers, body(true), timeout, signal).catch((err: Error) => {
+    if (/^HTTP 400/.test(err.message) && req.video && /fps|metadata|resolution/i.test(err.message)) return post(url, headers, body(true, true), timeout, signal);
     if (/^HTTP 400/.test(err.message) && /thinking/i.test(err.message)) return post(url, headers, body(false), timeout, signal);
     throw err;
   });

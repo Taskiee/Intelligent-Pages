@@ -14,8 +14,14 @@ export type StudyVideo = {
   index?: number;
   length?: number;
   done?: boolean;
+  /** The search it came from, used to find the next lesson. */
+  topic?: string;
+  /** Seconds really played, for points. For a playlist, of the video that is on. */
+  seen?: { id: string; s: number };
 };
-export type Moment = { id: string; t: number; index?: number; text: string };
+export type Moment = { id: string; t: number; index?: number; text: string; tag?: Tag };
+export const TAGS = ["Important", "Confused", "Formula"] as const;
+export type Tag = (typeof TAGS)[number];
 export type YouTubeLink = { video?: string; list?: string; at?: number };
 
 const VIDEO = /^[\w-]{11}$/;

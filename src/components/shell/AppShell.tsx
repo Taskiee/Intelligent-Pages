@@ -97,7 +97,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh">
-      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-panel md:block">{nav}</aside>
+      <aside className="app-frame hidden w-[248px] shrink-0 border-r border-line bg-panel md:block">{nav}</aside>
       {drawer && (
         <div className="fixed inset-0 z-50 md:hidden">
           <button className="absolute inset-0 bg-black/70" aria-label="Close menu" onClick={() => setDrawer(false)} />
@@ -106,7 +106,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <div className={cn("relative isolate flex min-w-0 flex-1 flex-col", backdrop && "on-backdrop")}>
         <Backdrop />
-        <header className={cn("flex h-16 shrink-0 items-center gap-1 border-b border-line px-3 sm:px-6", backdrop && "bg-canvas/40")}>
+        <header className={cn("app-frame flex h-16 shrink-0 items-center gap-1 border-b border-line px-3 sm:px-6", backdrop && "bg-canvas/40")}>
           <button className="btn btn-quiet btn-icon md:hidden" onClick={() => setDrawer(true)} aria-label="Open menu"><MenuIcon size={20} /></button>
           {!home && <Link href="/library" className="btn btn-quiet btn-icon hidden sm:inline-flex" aria-label="Back to library" title="Back to library"><ChevronLeft size={19} /></Link>}
           <p className="min-w-0 flex-1 truncate pl-1 text-[17px] font-semibold">{title}</p>

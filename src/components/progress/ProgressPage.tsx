@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import Ring from "./Ring";
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-const EARN = [["Right answer in a quiz", POINTS.right], ["Quiz finished", POINTS.quiz], ["Planned task done", POINTS.task], ["Right answer in revision", POINTS.revise], ["Right answer in the arcade", POINTS.game], ["Page read", POINTS.page]] as const;
+const EARN = [["Right answer in a quiz", POINTS.right], ["Quiz finished", POINTS.quiz], ["Planned task done", POINTS.task], ["Lesson video watched", POINTS.video], ["Right answer in revision", POINTS.revise], ["Right answer in the arcade", POINTS.game], ["Page read", POINTS.page]] as const;
 
 /** The server doesn't know the reader's date, so these wait for the browser. */
 function useHere() {
@@ -79,7 +79,7 @@ export default function ProgressPage() {
         <section className="card p-5" aria-label="How points work">
           <h2 className="text-lg font-semibold">How to earn points</h2>
           <dl className="mt-3 divide-y divide-line text-sm">{EARN.map(([what, n]) => <div key={what} className="flex justify-between gap-3 py-2.5"><dt>{what}</dt><dd className="font-semibold tabular-nums">{n}</dd></div>)}</dl>
-          <p className="mt-3 text-sm text-muted">Pages, tasks and the arcade have a daily limit.</p>
+          <p className="mt-3 text-sm text-muted">Pages, tasks, videos and the arcade have a daily limit.</p>
         </section>
       </div>
     </Page>

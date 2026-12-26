@@ -119,7 +119,7 @@ function SearchBook({ doc, onGo }: Pick<Props, "doc" | "onGo">) {
   const [read, setRead] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const typing = query.trim().length > 1;
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => void input.current?.focus(), []);
   useEffect(() => {
     last = { book: doc.book.id, query };
   }, [doc, query]);

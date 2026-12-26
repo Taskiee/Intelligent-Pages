@@ -25,19 +25,19 @@ export function useAddVideo() {
   const [, setVideos] = useVideos();
   return (v: Omit<StudyVideo, "addedAt">) => setVideos((prev) => (prev.some((x) => x.id === v.id) ? prev : [{ ...v, addedAt: new Date().toISOString() }, ...prev]));
 }
-const saved = (v: FoundVideo): Omit<StudyVideo, "addedAt"> => ({ id: v.id, kind: "video", title: v.title, channel: v.channel, cover: v.id, length: v.length || undefined });
+const saved = (v: FoundVideo, topic?: string): Omit<StudyVideo, "addedAt"> => ({ id: v.id, kind: "video", title: v.title, channel: v.channel, cover: v.id, length: v.length || undefined, topic });
 
 /** YouTube's mark, which its rules ask for beside its results. */
 export const YouTubeMark = ({ className }: { className?: string }) => <svg viewBox="0 0 28 20" className={cn("h-[13px] w-[18px] shrink-0", className)} role="img" aria-label="YouTube"><path fill="#f00" d="M27.4 3.1A3.5 3.5 0 0 0 24.9.6C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9Z" /><path fill="#fff" d="m11.2 14.3 7.3-4.3-7.3-4.3Z" /></svg>;
 
-export function FoundCard({ video: v }: { video: FoundVideo }) {
+export function FoundCard({ video: v, topic }: { video: FoundVideo; /** The search that found it. */ topic?: string }) {
   const add = useAddVideo();
   const router = useRouter();
   const [, setHidden] = useNotInterested();
   const open = (e: React.MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return add(saved(v));
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return add(saved(v, topic));
     e.preventDefault();
-    add(saved(v));
+    add(saved(v, topic));
     router.push(`/study?v=${v.id}`);
   };
   return (
@@ -58,7 +58,7 @@ export function FoundCard({ video: v }: { video: FoundVideo }) {
         <Menu label={`More for ${v.title}`} icon={<EllipsisVertical size={18} />} panelClass="bottom-11">
           {(close) => (
             <>
-              <MenuItem onClick={() => (close(), add(saved(v)), toast("Saved to your videos."))}><BookmarkPlus size={16} />Save for later</MenuItem>
+              <MenuItem onClick={() => (close(), add(saved(v, topic)), toast("Saved to your videos."))}><BookmarkPlus size={16} />Save for later</MenuItem>
               <MenuItem onClick={() => (close(), window.open(watchUrl({ id: v.id, kind: "video" }), "_blank", "noopener"))}><ExternalLink size={16} />Open on YouTube</MenuItem>
               <MenuItem onClick={() => (close(), setHidden((prev) => [v.id, ...prev].slice(0, 300)))}><EyeOff size={16} />Not interested</MenuItem>
             </>
@@ -110,7 +110,7 @@ export default function Discover() {
               <div><h2 className="flex items-center gap-2.5 text-lg font-semibold"><Icon size={20} className="shrink-0 text-run" fill={r === "books" ? "none" : "currentColor"} />{title}</h2><p className="mt-0.5 text-sm text-muted">{r === "learning" && fromMissed ? "Based on quiz questions you got wrong." : about}</p></div>
               {!off && <Link href={`/study?more=${r}`} className="btn shrink-0 rounded-full px-4">See more<ArrowRight size={16} /></Link>}
             </div>
-            {off ? <TopicLinks topics={rows[r].slice(0, 8)} /> : mine ? <ul className={cn(GRID, ONE_LINE)}>{shown.map((v) => <FoundCard key={v.id} video={v} />)}</ul> : <Waiting many={SHOWN} />}
+            {off ? <TopicLinks topics={rows[r].slice(0, 8)} /> : mine ? <ul className={cn(GRID, ONE_LINE)}>{shown.map((v) => <FoundCard key={v.id} video={v} topic={asked[i][mine.findIndex((s) => s.videos.some((x) => x.id === v.id))]?.query} />)}</ul> : <Waiting many={SHOWN} />}
           </section>
         );
       })}
@@ -128,7 +128,7 @@ function Results({ query, attempt, retry, lessons }: { query: string; attempt: n
   if (found.error)
     return <div role="alert" className="note"><p>{found.error}</p><p className="mt-3 flex flex-wrap gap-2">{found.code !== "not_configured" && <button className="btn" onClick={retry}>Try again</button>}<a className="btn" href={youtubeSearch(query)} target="_blank" rel="noopener"><YouTubeMark />Search on YouTube</a></p></div>;
   const shown = found.videos.filter((v) => !hidden.includes(v.id) && (!lessons || isLesson(v)));
-  return shown.length ? <><ul aria-label="Results" className={GRID}>{shown.map((v) => <FoundCard key={v.id} video={v} />)}</ul><div className="mt-10"><Attribution /></div></> : <p className="text-muted">YouTube found nothing for that. Try fewer or different words.</p>;
+  return shown.length ? <><ul aria-label="Results" className={GRID}>{shown.map((v) => <FoundCard key={v.id} video={v} topic={query} />)}</ul><div className="mt-10"><Attribution /></div></> : <p className="text-muted">YouTube found nothing for that. Try fewer or different words.</p>;
 }
 
 export function SearchResults({ query }: { query: string }) {

@@ -199,3 +199,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 @keyframes rise {
   from { transform: translateY(24px); opacity: 0; }
 }
+
+/* Focus view on a video: only the lesson and its notes. */
+[data-cinema] .app-frame {
+  display: none !important;
+}

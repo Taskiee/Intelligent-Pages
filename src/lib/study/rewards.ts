@@ -2,10 +2,10 @@ import { addDays } from "./plan";
 import { dayKey } from "./rules";
 
 /** Points come from studying and right answers, never from time spent. */
-export const POINTS = { page: 3, right: 10, quiz: 10, revise: 5, task: 10, game: 5 } as const;
+export const POINTS = { page: 3, right: 10, quiz: 10, revise: 5, task: 10, game: 5, video: 10 } as const;
 export type Source = keyof typeof POINTS;
 /** The most a source can earn in a day, so games and page flicking can't stand in for study. */
-const DAILY_MOST: Partial<Record<Source, number>> = { page: 40, game: 20, task: 20 };
+const DAILY_MOST: Partial<Record<Source, number>> = { page: 40, game: 20, task: 20, video: 8 };
 /** `p` is the day's points. The rest count things done. */
 export type Day = { p: number } & Partial<Record<Source, number>>;
 export type Rewards = { goal: number; days: Record<string, Day>; /** What has already been paid for, so doing and undoing earns nothing. */ got: { day: string; keys: string[] } };
@@ -59,7 +59,7 @@ export type Badge = { id: string; name: string; hint: string; have: number; need
 export function badges(r: Rewards): Badge[] {
   const best = longestStreak(r);
   const of = (id: string, name: string, hint: string, have: number, need: number) => ({ id, name, hint, have: Math.min(have, need), need });
-  const [pages, right, tasks, revised, quizzes, played] = (["page", "right", "task", "revise", "quiz", "game"] as const).map((s) => totalOf(r, s));
+  const [pages, right, tasks, revised, quizzes, played, watched] = (["page", "right", "task", "revise", "quiz", "game", "video"] as const).map((s) => totalOf(r, s));
   return [
     of("start", "First step", "Earn your first points", totalOf(r, "p"), 1),
     of("quiz", "Tested", "Finish a quiz", quizzes, 1),
@@ -71,6 +71,7 @@ export function badges(r: Rewards): Badge[] {
     of("right50", "Sharp", "Get 50 quiz answers right", right, 50),
     of("right250", "Scholar", "Get 250 quiz answers right", right, 250),
     of("tasks25", "Word kept", "Finish 25 planned tasks", tasks, 25),
+    of("video10", "Front row", "Finish 10 lesson videos", watched, 10),
     of("revise50", "It stuck", "Get 50 revision questions right", revised, 50),
     of("game50", "Game brain", "Get 50 arcade questions right", played, 50),
   ];
