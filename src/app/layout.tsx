@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: NAME,
   description: TAGLINE,
-  icons: { icon: [{ url: "/icon-owld-round-tab.svg", type: "image/svg+xml" }, { url: "/icon-owld-round-tab-48.png", sizes: "48x48" }], apple: "/icon-owld-180.png" },
+  icons: { icon: [{ url: "/icon-owl-tab.svg", type: "image/svg+xml" }, { url: "/icon-owl-tab-48.png", sizes: "48x48" }], apple: "/icon-owl-full-180.png" },
   // The picture shown when a link is sent in a chat.
-  openGraph: { siteName: NAME, type: "website", images: [{ url: "/icon-owld-wide.png", width: 1200, height: 630 }] },
+  openGraph: { siteName: NAME, type: "website", images: [{ url: "/icon-owl-wide.png", width: 1200, height: 630 }] },
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black" },
 };
 export const viewport: Viewport = { themeColor: "#0a0a0a", viewportFit: "cover" };

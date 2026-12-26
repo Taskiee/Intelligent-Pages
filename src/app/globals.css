@@ -225,3 +225,60 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 /* Highlights are pale in both themes, so their words are dark, unless a text colour was chosen. */
 .notes-editor mark { color: #1b1b1b !important; }
 .notes-editor span[style*="color"] > mark { color: inherit !important; }
+
+/* Sign-in page: the owl and its four acts. */
+.owl-stage { background: #1ba3bb; }
+.owl-in { animation: owl-in 360ms ease-out; }
+@keyframes owl-in { from { opacity: 0; transform: translateY(10px); } }
+.owl-wing { transition: transform 420ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+.owl-wing-left { transform: rotate(-28deg); }
+.owl-wing-right { transform: rotate(28deg); }
+.owl-book, .owl-sound, .owl-ball, .owl-pencil { opacity: 0; transition: opacity 220ms; }
+.owl-body, .owl-head { transform-origin: 105px 250px; }
+.owl-head { transform-origin: 105px 122px; }
+.owl-face { transform-origin: 105px 76px; }
+.owl-body { animation: owl-breathe 3.2s ease-in-out infinite; }
+@keyframes owl-breathe { 50% { transform: scale(1.012, 0.985); } }
+.owl-lid { transform: scaleY(0); transform-origin: 0 -43px; animation: owl-blink 4.7s infinite; }
+@keyframes owl-blink { 0%, 95%, 100% { transform: scaleY(0); } 97.5% { transform: scaleY(1.02); } }
+
+[data-act="listen"] :is(.owl-book, .owl-sound) { opacity: 1; }
+[data-act="listen"] .owl-wing-left { transform: rotate(14deg); }
+[data-act="listen"] .owl-wing-right { transform: rotate(-14deg); }
+[data-act="listen"] .owl-sound path { animation: owl-sound 1.5s infinite; }
+[data-act="listen"] .owl-sound path:nth-child(2) { animation-delay: 0.18s; }
+[data-act="listen"] .owl-sound path:nth-child(3) { animation-delay: 0.36s; }
+@keyframes owl-sound { 0%, 100% { opacity: 0.15; } 35% { opacity: 1; } }
+.owl-reading { animation: owl-reading 4.8s steps(1) infinite; }
+@keyframes owl-reading { 33% { transform: translateY(12px); } 66% { transform: translateY(24px); } }
+.owl-page { transform-origin: 105px 200px; transform: scaleX(-1); opacity: 0; animation: owl-page 4.8s ease-in-out infinite; }
+@keyframes owl-page { 0%, 84% { transform: scaleX(1); opacity: 0; } 85% { transform: scaleX(1); opacity: 1; } 99% { transform: scaleX(-1); opacity: 1; } 100% { transform: scaleX(-1); opacity: 0; } }
+.owl-line { border-radius: 6px; padding: 2px 5px; margin: 0 -5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: owl-line 4.8s steps(1) infinite; }
+@keyframes owl-line { 0% { background: #ffd24d; } 33.4%, 100% { background: transparent; } }
+
+[data-act="quiz"] .owl-wing-left { transform: rotate(118deg); }
+[data-act="quiz"] .owl-head { animation: owl-tilt 3.4s ease-in-out infinite; }
+@keyframes owl-tilt { 0%, 15%, 100% { transform: rotate(0); } 35%, 70% { transform: rotate(9deg); } }
+
+[data-act="watch"] .owl-pencil { opacity: 1; }
+[data-act="watch"] .owl-wing-right { animation: owl-write 620ms ease-in-out infinite alternate; }
+@keyframes owl-write { from { transform: rotate(-46deg); } to { transform: rotate(-60deg) translateY(4px); } }
+.owl-note { animation: owl-note 400ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+@keyframes owl-note { from { opacity: 0; transform: translateX(24px); } }
+
+[data-act="play"] .owl-ball { opacity: 1; }
+[data-act="play"] .owl-wing-left { transform: rotate(58deg); }
+[data-act="play"] .owl-wing-right { transform: rotate(-58deg); }
+
+svg[data-mood="hop"] .owl-body { animation: owl-hop 260ms ease-out; }
+@keyframes owl-hop { 0% { transform: scale(1.05, 0.93); } 50% { transform: translateY(-7px) scale(0.98, 1.03); } }
+svg[data-mood="yes"] .owl-body { animation: owl-yes 550ms ease-out 2; }
+@keyframes owl-yes { 0%, 100% { transform: scale(1.06, 0.92); } 45% { transform: translateY(-34px) scale(0.97, 1.05); } }
+svg[data-mood="yes"] .owl-wing-left { transform: rotate(140deg); }
+svg[data-mood="yes"] .owl-wing-right { transform: rotate(-140deg); }
+svg[data-mood="no"] .owl-head { animation: owl-no 500ms ease-in-out; }
+@keyframes owl-no { 20%, 60% { transform: translateX(-9px) rotate(-4deg); } 40%, 80% { transform: translateX(9px) rotate(4deg); } }
+/* The head goes right round, as owls nearly can. */
+svg[data-mood="spin"] .owl-face { animation: owl-spin 1000ms ease-in-out; }
+@keyframes owl-spin { 0%, 100% { transform: none; } 28% { transform: translateX(62px) scaleX(0); } 29%, 60% { transform: translateX(-62px) scaleX(0); } }
+.owl-stage[data-still] :is(.owl-lid, .owl-page) { display: none; }

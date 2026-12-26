@@ -9,9 +9,13 @@ const COLORS = ["#ffcd3c", "#34d399", "#6092ff", "#fc8181", "#b296ff", "#ff9f5a"
 
 /** Confetti and rising points. Only draws while something is on screen, and never blocks a click. */
 export default function Celebration() {
-  const canvas = useRef<HTMLCanvasElement>(null);
   const { look } = useLook();
-  const off = look.calm;
+  return <Confetti off={look.calm} />;
+}
+
+/** The same, for pages without an account. */
+export function Confetti({ off = false }: { off?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
     if (!el || off) return;

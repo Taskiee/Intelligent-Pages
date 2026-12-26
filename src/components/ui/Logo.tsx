@@ -6,7 +6,7 @@ export default function Logo({ size = 40, className }: { size?: number; classNam
   return (
     <span className={cn("inline-flex items-center gap-2 text-lg font-bold tracking-tight", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icon-owld-round.svg" alt="" width={size} height={size} />
+      <img src="/icon-owl-round.svg" alt="" width={size} height={size} />
       {NAME}
     </span>
   );

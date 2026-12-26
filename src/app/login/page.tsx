@@ -1,6 +1,7 @@
 "use client";
 
-import { NAME, TAGLINE } from "@/lib/brand";
+import Stage from "@/components/welcome/Stage";
+import { NAME } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -49,19 +50,15 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-2 md:grid-rows-1">
-      {/* The brand's own colours, the same in light and dark. */}
-      <div className="flex items-center justify-center bg-[#1ba3bb] py-10 md:py-0">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-owld-mark.svg" alt="" width={211} height={248} className="h-32 w-auto md:h-[min(46vh,360px)]" />
-      </div>
-      <div className="flex justify-center px-5 py-10 md:items-center">
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] md:h-dvh md:min-h-[600px] md:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)] md:grid-rows-1">
+      <Stage />
+      <div className="flex justify-center px-5 py-7 md:items-center md:overflow-y-auto md:px-10">
       <div className="w-full max-w-sm">
-        <h1 className="text-5xl font-bold tracking-tight">{NAME}</h1>
-        <p className="mt-3 text-muted">{TAGLINE}</p>
+        <h1 className="text-3xl font-bold tracking-tight md:text-5xl">{NAME}</h1>
+        <p className="mt-1.5 text-muted md:mt-3">Sign in to add your first book, or pick up where you left off.</p>
 
-        <button onClick={handleGoogleSignIn} className="btn mt-8 min-h-11 w-full">Continue with Google</button>
-        <p className="my-4 text-center text-sm text-muted">or get a sign-in link by email</p>
+        <button onClick={handleGoogleSignIn} className="btn mt-5 min-h-11 w-full md:mt-8">Continue with Google</button>
+        <p className="my-3 text-center md:my-4 text-sm text-muted">or get a sign-in link by email</p>
 
         {status === "sent" ? (
           <p role="status" className="note">Check {email} for a sign-in link.</p>
