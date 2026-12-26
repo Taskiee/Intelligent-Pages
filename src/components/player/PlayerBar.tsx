@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, LoaderCircle, Moon, Pause, Play, RotateCcw, RotateCw, Settings2, Square } from "lucide-react";
 import type { useNarration } from "@/hooks/useNarration";
+import { currentVoice, deviceVoices, hasDeviceVoice, listVoices } from "@/lib/narration/device";
 import { VOICES, type VoiceId } from "@/lib/narration/kokoro";
 import { LANGS, type Lang } from "@/lib/narration/language";
 import { SPEEDS } from "@/lib/narration/player";
@@ -21,7 +22,9 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
   const menu = useRef<HTMLDetailsElement>(null);
   const playing = n.status === "playing";
   const [hasGpu, setHasGpu] = useState(false);
+  const [ownVoice, setOwnVoice] = useState(true);
   useEffect(() => {
+    setOwnVoice(hasDeviceVoice());
     const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
     void gpu?.requestAdapter().then((a) => setHasGpu(!!a), () => {});
   }, []);
@@ -46,11 +49,12 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
     };
   }, []);
 
-  const slow = n.load.pace !== null && n.load.pace < n.speed;
+  const own = n.voice === "device";
+  const slow = !own && n.load.pace !== null && n.load.pace < n.speed;
   const canSwitch = hasGpu && n.device === "wasm";
   const status =
     n.status === "error" ? null
-    : n.load.phase === "loading" ? (n.load.total > 1e6 ? `Downloading the voice, ${mb(n.load.loaded)} of ${mb(n.load.total)} MB. This happens once.` : "Preparing the voice")
+    : !own && n.load.phase === "loading" ? (n.load.saved ? "Opening the voice saved on this device" : n.load.total > 1e6 ? `Downloading the voice, ${mb(n.load.loaded)} of ${mb(n.load.total)} MB. This happens once.` : "Preparing the voice")
     : n.buffering && slow ? `Getting the next part ready. ${canSwitch ? "The faster voice should stop these waits." : n.speed > 1 ? `This device makes speech at about ${n.load.pace!.toFixed(1)}x, slower than ${n.speed}x playback.` : "Pausing for a minute lets it get ahead."}`
     : n.buffering ? "Preparing audio"
     : playing ? "Reading aloud" : n.status === "paused" ? "Paused" : "Ready to read this page";
@@ -78,7 +82,7 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
             {SPEEDS.map((s) => <option key={s} value={s}>{s}x</option>)}
           </select>
           <select aria-label="Voice" className="field" value={n.voice} onChange={(e) => n.setVoice(e.target.value as VoiceId)}>
-            {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+            {VOICES.map((v) => <option key={v.id} value={v.id} disabled={v.id === "device" && !ownVoice}>{v.label}</option>)}
           </select>
           <details ref={menu} className="relative">
             <summary className={cn("btn btn-quiet cursor-pointer list-none px-2 [&::-webkit-details-marker]:hidden", n.sleep !== null && "btn-on")} aria-label="Listening options" title="Listening options">{n.sleep !== null ? <><Moon size={17} /><span className="text-sm tabular-nums">{n.sleep === "page" ? "Page" : `${left} min`}</span></> : <Settings2 size={17} />}</summary>
@@ -98,7 +102,8 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
                 </select>
                 <span className="mt-1.5 block font-normal text-muted">Sets the voice, and how scanned pages are read.</span>
               </label>
-              {hasGpu && (
+              {own && <DeviceVoice key={language.lang} lang={language.lang} onPick={n.setDeviceVoice} />}
+              {hasGpu && !own && (
                 <label className="flex gap-2.5">
                   <input type="checkbox" className="mt-1" checked={n.device === "webgpu"} onChange={(e) => n.setDevice(e.target.checked ? "webgpu" : "wasm")} />
                   <span>Use this device&apos;s graphics chip<span className="mt-0.5 block text-muted">Prepares audio faster, which helps at 2x and above. Downloads 326 MB once instead of 92 MB.</span></span>
@@ -110,6 +115,25 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
       </div>
       <PageNav pageNumber={pageNumber} pageCount={pageCount} onGo={onGo} />
     </footer>
+  );
+}
+
+/** Phones and computers often have several voices of their own. */
+function DeviceVoice({ lang, onPick }: { lang: Lang; onPick: (lang: Lang, uri: string) => void }) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [uri, setUri] = useState("");
+  useEffect(() => {
+    let on = true;
+    void listVoices().then(() => on && (setVoices(deviceVoices(lang)), setUri(currentVoice(lang)?.voiceURI ?? "")));
+    return () => void (on = false);
+  }, [lang]);
+  if (voices.length < 2) return null;
+  return (
+    <label className="block font-medium">Device voice
+      <select aria-label="Device voice" className="field mt-1.5 w-full font-normal" value={uri} onChange={(e) => (setUri(e.target.value), onPick(lang, e.target.value))}>
+        {voices.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}{v.localService ? "" : " (needs internet)"}</option>)}
+      </select>
+    </label>
   );
 }
 

@@ -35,9 +35,9 @@ export default function SettingsPage() {
     <Page title="Settings" intro="Make it yours. Voice and reading choices are kept on this device.">
       <div className="max-w-2xl space-y-6">
         <Group title="Listening">
-          <Row label="Narrator"><select aria-label="Narrator" className="field w-40" value={prefs?.voice ?? "af_heart"} onChange={(e) => change({ voice: e.target.value as VoiceId })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></Row>
+          <Row label="Narrator" hint="Device is your phone or computer's own voice. It starts at once and keeps up at any speed. Female and Male sound more natural, and download once."><select aria-label="Narrator" className="field w-40" value={prefs?.voice ?? "device"} onChange={(e) => change({ voice: e.target.value as VoiceId })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></Row>
           <Row label="Speed"><select aria-label="Speed" className="field w-40" value={prefs?.speed ?? 1} onChange={(e) => change({ speed: Number(e.target.value) })}>{SPEEDS.map((s) => <option key={s} value={s}>{s}x</option>)}</select></Row>
-          {gpu && <Row label="Faster voice" hint="Uses this device's graphics chip, which helps at 2x and above. Downloads 326 MB once."><input type="checkbox" aria-label="Faster voice" className="h-5 w-5" checked={prefs?.device === "webgpu"} onChange={(e) => change({ device: e.target.checked ? "webgpu" : "wasm" })} /></Row>}
+          {gpu && prefs?.voice !== "device" && <Row label="Faster voice" hint="Uses this device's graphics chip, which helps at 2x and above. Downloads 326 MB once."><input type="checkbox" aria-label="Faster voice" className="h-5 w-5" checked={prefs?.device === "webgpu"} onChange={(e) => change({ device: e.target.checked ? "webgpu" : "wasm" })} /></Row>}
           <Row label="Saved audio" hint={clips ? `${clips} passages kept so replays start at once.` : "Passages you've heard are kept here so replays start at once."}><button className="btn" disabled={!clips} onClick={async () => (await clearClips(), setClips(0), toast("Saved audio cleared."))}>Clear</button></Row>
         </Group>
         <Group title="Reading">

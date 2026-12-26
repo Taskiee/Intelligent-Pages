@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { toast } from "@/components/ui/Toasts";
 import type { BookDocument, LoadedPage } from "@/lib/document/book";
 import type { ExtractionMethod } from "@/lib/document/model";
+import { VoiceAudio, dropUrl, listVoices, pickVoice, urlFor, withDevice } from "@/lib/narration/device";
 import { kokoro, pcmToWav, type EngineDevice, type LoadState, type VoiceId } from "@/lib/narration/kokoro";
 import { NarrationPlayer, type PlayerSnapshot } from "@/lib/narration/player";
 import { readPrefs, savePrefs } from "@/lib/narration/prefs";
@@ -12,7 +13,7 @@ import { pageUtterances } from "@/lib/narration/text";
 
 /** When playback stops by itself: a clock time, or the end of the page. */
 export type Sleep = number | "page" | null;
-const IDLE: PlayerSnapshot = { status: "stopped", buffering: false, page: 0, index: 0, current: null, voice: "af_heart", speed: 1, error: null };
+const IDLE: PlayerSnapshot = { status: "stopped", buffering: false, page: 0, index: 0, current: null, voice: "device", speed: 1, error: null };
 export function useNarration(doc: BookDocument | null, page: LoadedPage | null, method: ExtractionMethod, lang: Lang, onPage: (n: number) => void) {
   const [player, setPlayer] = useState<NarrationPlayer | null>(null);
   const [load, setLoad] = useState<LoadState>({ phase: "idle", loaded: 0, total: 0, pace: null });
@@ -25,6 +26,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const spokenRef = useRef<VoiceAudio | null>(null);
   const unlocked = useRef(false);
 
   useEffect(() => kokoro().onLoad(setLoad), []);
@@ -37,8 +39,11 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
     const audio = new Audio();
     audio.preservesPitch = true;
     audioRef.current = audio;
+    const spoken = new VoiceAudio(audio);
+    spokenRef.current = spoken;
+    void listVoices();
     const p = new NarrationPlayer({
-      engine: kokoro(), audio, pageCount: doc.pageCount, voice: prefs.voice, speed: prefs.speed,
+      engine: withDevice(kokoro()), audio: spoken, createUrl: urlFor, revokeUrl: dropUrl, pageCount: doc.pageCount, voice: prefs.voice, speed: prefs.speed,
       loadPage: async (n) => pageUtterances(n, (await doc.page(n, methodRef.current)).elements, langRef.current),
       onSleep: () => {
         setSleepState(null);
@@ -47,8 +52,12 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
       onPage: (n) => onPageRef.current(n),
     });
     setPlayer(p);
-    kokoro().warm();
+    if (prefs.voice !== "device") kokoro().warm();
+    // The device would go on talking after the page has gone.
+    const leave = () => p.pause();
+    window.addEventListener("pagehide", leave);
     return () => {
+      window.removeEventListener("pagehide", leave);
       p.dispose();
       setPlayer(null);
     };
@@ -76,8 +85,8 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
     const remember = savePrefs;
     // Phones only allow sound started by a tap, and the first clip takes a while
     // to generate. Playing silence inside the tap keeps permission for later.
-    const unlock = () => {
-      if (unlocked.current || !audioRef.current || audioRef.current.src) return;
+    const unlock = (voice = player?.getSnapshot().voice) => {
+      if (voice === "device" || unlocked.current || !audioRef.current || audioRef.current.src) return;
       unlocked.current = true;
       audioRef.current.src = URL.createObjectURL(pcmToWav(new Float32Array(240), 24000));
       audioRef.current.play().catch(() => (unlocked.current = false));
@@ -97,7 +106,9 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
       },
       retry: () => (unlock(), player?.retry()),
       setSpeed: (speed: number) => (remember({ speed }), player?.setSpeed(speed)),
-      setVoice: (voice: VoiceId) => (remember({ voice }), player?.setVoice(voice)),
+      setVoice: (voice: VoiceId) => (unlock(voice), remember({ voice }), player?.setVoice(voice)),
+      /** Which of the device's own voices to use. */
+      setDeviceVoice: (l: Lang, uri: string) => (pickVoice(l, uri), spokenRef.current?.again()),
       setDevice: (d: EngineDevice) => {
         remember({ device: d });
         player?.pause();

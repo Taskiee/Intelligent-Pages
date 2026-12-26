@@ -242,7 +242,7 @@ export class NarrationPlayer {
     let clip: Clip;
     try {
       clip = await this.make(index);
-      if (ranDry && !ready && (this.o.engine.pace?.() ?? Infinity) < this.snap.speed)
+      if (ranDry && !ready && (this.o.engine.pace?.(this.snap.voice) ?? Infinity) < this.snap.speed)
         for (let i = index + 1; i < Math.min(this.list.length, index + CUSHION) && turn === this.turn; i++) await this.make(i);
     } catch (err) {
       if (turn === this.turn) this.fail(err instanceof Error ? err.message : "Narration failed.");
@@ -266,7 +266,7 @@ export class NarrationPlayer {
     this.o.audio.play().catch((err: Error) => {
       if (turn !== this.turn || err.name === "AbortError") return;
       if (err.name === "NotAllowedError") this.set({ status: "paused", buffering: false });
-      else this.fail("The audio couldn't play.");
+      else this.fail(err.name === "VoiceError" ? err.message : "The audio couldn't play.");
     });
   }
 
@@ -341,7 +341,7 @@ export class NarrationPlayer {
     if (this.making) return;
     this.making = true;
     try {
-      while (!this.disposed && (this.snap.status === "playing" || (this.snap.status !== "error" && this.o.engine.isReady()))) {
+      while (!this.disposed && (this.snap.status === "playing" || (this.snap.status !== "error" && this.o.engine.isReady(this.snap.voice)))) {
         const { index, page } = this.snap;
         const ahead = this.snap.status === "playing" ? AHEAD : this.snap.status === "paused" ? AHEAD_PAUSED : AHEAD_STOPPED;
         let next = -1;

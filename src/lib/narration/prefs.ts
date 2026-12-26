@@ -1,6 +1,7 @@
 "use client";
 
 import type { ExtractionMethod } from "@/lib/document/model";
+import { hasDeviceVoice } from "./device";
 import type { EngineDevice, VoiceId } from "./kokoro";
 import { SPEEDS } from "./player";
 
@@ -13,11 +14,13 @@ const METHODS: Prefs["method"][] = ["standard", "ebook", "gemini"];
 const stored = (): object => JSON.parse(localStorage.getItem(KEY) ?? "{}");
 
 export function readPrefs(): Prefs {
-  const fallback: Prefs = { voice: "af_heart", speed: 1, device: "wasm", method: "ebook", textSize: 1 };
+  const usual: VoiceId = hasDeviceVoice() ? "device" : "af_heart";
+  const fallback: Prefs = { voice: usual, speed: 1, device: "wasm", method: "ebook", textSize: 1 };
   try {
-    const p = { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") } as Prefs & { chosen?: Prefs["method"] };
+    const p = { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") } as Prefs & { chosen?: Prefs["method"]; chosenVoice?: VoiceId };
     return {
-      voice: p.voice === "am_echo" ? "am_echo" : "af_heart",
+      // "af_heart" used to be saved without anyone choosing it. `chosenVoice` is only saved when they do.
+      voice: p.chosenVoice === "af_heart" || p.chosenVoice === "am_echo" ? p.chosenVoice : !p.chosenVoice && p.voice === "am_echo" ? "am_echo" : usual,
       speed: (SPEEDS as readonly number[]).includes(p.speed) ? p.speed : 1,
       device: p.device === "webgpu" && "gpu" in navigator ? "webgpu" : "wasm",
       textSize: Number.isInteger(p.textSize) ? Math.min(TEXT_SIZES.length - 1, Math.max(0, p.textSize)) : 1,
@@ -31,7 +34,7 @@ export function readPrefs(): Prefs {
 
 export function savePrefs(patch: Partial<Prefs>) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...stored(), ...readPrefs(), ...patch, ...(patch.method ? { chosen: patch.method } : {}) }));
+    localStorage.setItem(KEY, JSON.stringify({ ...stored(), ...readPrefs(), ...patch, ...(patch.method ? { chosen: patch.method } : {}), ...(patch.voice ? { chosenVoice: patch.voice } : {}) }));
   } catch {
     // Storage is off. The choice lasts until the page closes.
   }

@@ -3,23 +3,35 @@
 import { readClip, writeClip } from "./clipStore";
 import { LANGS, type Lang } from "./language";
 
-export type VoiceId = "af_heart" | "am_echo";
+type KokoroVoice = "af_heart" | "am_echo";
+export type VoiceId = "device" | KokoroVoice;
 export const VOICES: { id: VoiceId; label: string }[] = [
+  { id: "device", label: "Device" },
   { id: "af_heart", label: "Female" },
   { id: "am_echo", label: "Male" },
 ];
 /** "wasm" works everywhere (92 MB download). "webgpu" is quicker but downloads 326 MB. */
 export type EngineDevice = "wasm" | "webgpu";
-export type LoadState = { phase: "idle" | "loading" | "ready" | "error"; loaded: number; total: number; pace: number | null };
+export type LoadState = { phase: "idle" | "loading" | "ready" | "error"; loaded: number; total: number; pace: number | null; /** The files are already on this device, so this is opening, not downloading. */ saved?: boolean };
 /** `pace` is seconds of speech made per second of work. Below the playback speed, there will be gaps. */
 
 export interface SpeechEngine {
   speak(text: string, voice: VoiceId, lang?: Lang): Promise<{ blob: Blob; seconds: number }>;
   onLoad(listener: (s: LoadState) => void): () => void;
   /** True once the voice is running, so work can be done ahead at no download cost. */
-  isReady(): boolean;
+  isReady(voice?: VoiceId): boolean;
   /** Seconds of speech made per second of work, once measured. */
-  pace?(): number | null;
+  pace?(voice?: VoiceId): number | null;
+}
+
+/** Looks for the voice in this browser's storage, where the last download was kept. */
+async function onDevice(device: EngineDevice) {
+  try {
+    const files = await (await caches.open("transformers-cache")).keys();
+    return files.some((f) => f.url.includes("Kokoro") && f.url.endsWith(device === "webgpu" ? "/model.onnx" : "/model_quantized.onnx"));
+  } catch {
+    return false;
+  }
 }
 
 const DOWNLOADED = "vbr:voice-on-device";
@@ -72,7 +84,8 @@ class KokoroEngine implements SpeechEngine {
 
   load(): Promise<void> {
     if (this.ready) return this.ready;
-    this.set({ phase: "loading", loaded: 0, total: 0 });
+    this.set({ phase: "loading", loaded: 0, total: 0, saved: false });
+    void onDevice(this.device).then((saved) => this.state.phase === "loading" && this.set({ saved }));
     this.ready = new Promise<void>((resolve, reject) => {
       const fail = (message: string) => {
         const error = new Error(message);
@@ -87,6 +100,8 @@ class KokoroEngine implements SpeechEngine {
         if (data.type === "progress") this.set({ phase: "loading", loaded: data.loaded, total: data.total });
         else if (data.type === "ready") {
           this.set({ phase: "ready", loaded: 0, total: 0 });
+          // Asks the browser not to clear the voice when it runs short of space.
+          void navigator.storage?.persist?.().catch(() => {});
           try {
             localStorage.setItem(DOWNLOADED, this.device);
           } catch {
@@ -132,7 +147,7 @@ class KokoroEngine implements SpeechEngine {
   }
 
   async speak(text: string, narrator: VoiceId, lang: Lang = "en") {
-    const voice = LANGS[lang].voices[narrator];
+    const voice = LANGS[lang].voices[narrator === "device" ? "af_heart" : narrator];
     const saved = await readClip(voice, text);
     if (saved) return saved;
     await this.load();
