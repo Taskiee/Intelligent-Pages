@@ -19,13 +19,13 @@ import Watch from "./Watch";
 /** Until a page without the narration headers has loaded, YouTube's frame would stay blank. */
 const blocked = () => typeof window === "undefined" || window.crossOriginIsolated;
 
-export default function StudyPage({ id, query, more }: { id?: string; query?: string; more?: string }) {
+export default function StudyPage({ id, query, more, from }: { id?: string; query?: string; more?: string; /** A moment to start at, from a note. */ from?: { t: number; index: number } }) {
   const [videos] = useVideos();
   const ready = useStudyReady("global", "videos");
   const [here, setHere] = useState(false);
   useEffect(() => setHere(!blocked()), []);
   const open = id ? videos.find((v) => v.id === id) : undefined;
-  if (open) return here ? <Watch key={open.id} video={open} /> : <Page title="YouStudy"><p className="text-muted">Opening the video</p></Page>;
+  if (open) return here ? <Watch key={open.id} video={open} from={from} /> : <Page title="YouStudy"><p className="text-muted">Opening the video</p></Page>;
   const row = (Object.keys(ROWS) as Row[]).find((r) => r === more);
   return (
     <Page wide title="YouStudy" intro="YouTube lessons that match your books, without the feed around them.">
@@ -133,8 +133,8 @@ function VideoCard({ video: v, last }: { video: StudyVideo; /** Fourth in a line
         </Menu>
       </div>
       {removing && (
-        <Dialog title="Remove this video?" description={`“${v.title}” and the notes you took on it leave your list. It stays on YouTube.`} onClose={() => setRemoving(false)}>
-          <div className="flex justify-end gap-2"><button className="btn btn-quiet" onClick={() => setRemoving(false)}>Cancel</button><button className="btn border-transparent bg-danger text-canvas hover:bg-danger/85" onClick={() => (setRemoving(false), setVideos((prev) => prev.filter((x) => x.id !== v.id)), void forgetStudyState("global", `video:${v.id}`), void forgetStudyState("global", `lesson:${v.id}`), void forgetStudyState("global", `transcript:${v.id}`))}>Remove</button></div>
+        <Dialog title="Remove this video?" description={`“${v.title}” leaves your list, with its quiz and transcript. Your notes on it stay on the Notes page.`} onClose={() => setRemoving(false)}>
+          <div className="flex justify-end gap-2"><button className="btn btn-quiet" onClick={() => setRemoving(false)}>Cancel</button><button className="btn border-transparent bg-danger text-canvas hover:bg-danger/85" onClick={() => (setRemoving(false), setVideos((prev) => prev.filter((x) => x.id !== v.id)), void forgetStudyState("global", `lesson:${v.id}`), void forgetStudyState("global", `transcript:${v.id}`))}>Remove</button></div>
         </Dialog>
       )}
     </li>

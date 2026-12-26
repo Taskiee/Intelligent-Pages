@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Copy, LocateFixed, NotebookPen, Search, LoaderCircle, Maximize2, Minimize2, PartyPopper, Play, RotateCcw, SkipForward, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LocateFixed, NotebookPen, Search, LoaderCircle, Maximize2, Minimize2, PartyPopper, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import { toast } from "@/components/ui/Toasts";
 import { ModePicker, QuizForward, QuizLeft, QuizOptions, QuizResults, QuizTrack } from "@/components/study/QuizParts";
 import { useBookPages, useLesson } from "@/hooks/useLesson";
@@ -14,15 +14,16 @@ import { useNotInterested, useSearches } from "@/hooks/useSuggestions";
 import { matches } from "@/lib/library";
 import { LESSON_SECONDS, leftToEarn, lineAt, played, titleTopic, transcriptText, type Line } from "@/lib/lesson";
 import { POINTS } from "@/lib/study/rewards";
-import { useStudyState } from "@/lib/study/store";
 import { age, isLesson, views, youtubeSearch } from "@/lib/suggest";
 import { cn } from "@/lib/utils";
-import { TAGS, clock, watchUrl, type Moment, type StudyVideo, type Tag } from "@/lib/videos";
+import { clock, watchUrl, type StudyVideo } from "@/lib/videos";
 import { YouTubeMark, useAddVideo } from "./Discover";
+import NotePad, { type PadHandle } from "./NotePad";
 import { useVideos } from "./useVideos";
 import { upNext, useYouTube } from "./useYouTube";
 
-const NO_MOMENTS: Moment[] = [];
+/** Room for the tools and a few lines, when the player itself is small. */
+const PAD_LEAST = 460;
 /** Seconds of watching before AI looks at the video, so a quick peek costs nothing. */
 const BEFORE_AI = 30;
 const COUNTDOWN = 15;
@@ -35,7 +36,7 @@ const MOST_RELATED = 6;
 const TABS = { related: "Related", quiz: "Quiz", transcript: "Transcript", moments: "Key moments" } as const;
 type Tab = keyof typeof TABS;
 
-export default function Watch({ video }: { video: StudyVideo }) {
+export default function Watch({ video, from }: { video: StudyVideo; from?: { t: number; index: number } }) {
   const [, setVideos] = useVideos();
   const { award } = useRewards();
   const router = useRouter();
@@ -49,7 +50,7 @@ export default function Watch({ video }: { video: StudyVideo }) {
   const seen = useRef(video.seen ?? { id: "", s: 0 });
   const [seenNow, setSeenNow] = useState(seen.current);
 
-  const yt = useYouTube(video, (s, over) => {
+  const yt = useYouTube(from ? { ...video, at: from.t, index: from.index } : video, (s, over) => {
     change({ at: over ? 0 : Math.floor(s.t), ...(s.length ? { length: Math.round(s.length) } : {}), ...(video.kind === "playlist" ? { index: over ? 0 : s.index } : {}), openedAt: new Date().toISOString(), seen: seen.current, ...(over ? { done: true } : {}) });
     if (over) setEnded(true);
   }, (from, to, wall, s) => {
@@ -65,7 +66,8 @@ export default function Watch({ video }: { video: StudyVideo }) {
     }
   });
   const { spot } = yt;
-  const [, setNotes] = useStudyState<Moment[]>("global", `video:${video.id}`, NO_MOMENTS);
+  const pad = useRef<PadHandle>(null);
+  const tall = useHeight(yt.holder);
   const les = useLesson(spot.playing, spot.title, spot.length, here >= BEFORE_AI);
   const tr = useTranscript(spot.playing, spot.title, spot.length);
   const related = useRelated(video);
@@ -91,7 +93,7 @@ export default function Watch({ video }: { video: StudyVideo }) {
     requestAnimationFrame(() => tabs.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   }
   function keepNote(line: Line) {
-    setNotes((prev) => [...prev, { id: crypto.randomUUID(), t: line.t, ...(video.kind === "playlist" ? { index: spot.index } : {}), text: line.text }]);
+    pad.current?.keep(line.t, line.text);
     toast("Added to your notes.");
   }
   function goNext(v: Next, byItself: boolean) {
@@ -107,7 +109,7 @@ export default function Watch({ video }: { video: StudyVideo }) {
         <Link href="/study" className="btn btn-quiet -ml-2 pl-2"><ChevronLeft size={18} />All videos</Link>
         <button className="btn btn-quiet" aria-pressed={wide} onClick={() => setWide(!wide)}>{wide ? <><Minimize2 size={16} />Leave focus view</> : <><Maximize2 size={16} />Focus view</>}</button>
       </div>
-      <div className="mt-3 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mt-3 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(400px,30%)]">
         <div className="min-w-0">
           {/* Nothing may cover YouTube's player, so everything of ours sits around it. */}
           <div className={cn("mx-auto w-full max-sm:max-w-none", wide ? "max-w-[calc((100dvh-190px)*16/9)]" : "max-w-[calc((100dvh-250px)*16/9)]")}>
@@ -115,7 +117,6 @@ export default function Watch({ video }: { video: StudyVideo }) {
           </div>
           {left !== null && <Earn left={left} length={spot.length} />}
           {yt.problem && <div role="alert" className="note mt-4 flex flex-wrap items-center justify-between gap-3"><span>{yt.problem}</span><span className="flex gap-2"><button className="btn" onClick={yt.retry}>Try again</button><a className="btn" href={watchUrl(video)} target="_blank" rel="noopener">Watch on YouTube</a></span></div>}
-          {ended && <Finished next={next} hold={tab === "quiz"} quiz={les} onQuiz={() => show("quiz")} onNext={goNext} onAgain={() => (setEnded(false), yt.seek(0, video.kind === "playlist" ? 0 : undefined))} />}
           <div className="mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="min-w-0 flex-1 basis-64"><h1 className="break-words text-xl font-semibold leading-snug tracking-tight">{video.title}</h1><p className="mt-1 text-muted">{video.channel}{video.done && " (watched)"}</p></div>
             <div className="flex flex-wrap gap-2">
@@ -124,9 +125,14 @@ export default function Watch({ video }: { video: StudyVideo }) {
               <a className="btn" href={watchUrl(video, spot.t, spot.playing)} target="_blank" rel="noopener" onClick={yt.pause}><YouTubeMark />YouTube</a>
             </div>
           </div>
-          <section ref={tabs} aria-label="Study this video" className="card mt-6 scroll-mb-6">
-            <div role="tablist" aria-label="Study this video" className="flex overflow-x-auto border-b border-line px-1.5 sm:px-3">
-              {(Object.keys(TABS) as Tab[]).map((k) => <button key={k} id={`tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="lesson-tab" onClick={() => setTab(k)} className={cn("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-2 py-3.5 text-sm sm:px-3 sm:text-[15px]", tab === k ? "border-accent font-semibold" : "border-transparent text-muted hover:text-ink")}>{TABS[k]}{k === "quiz" && les.lesson && !les.lesson.quiz.submitted && <span className="h-2 w-2 rounded-full bg-mark" title="Ready" />}</button>)}
+        </div>
+        {/* On phones the tabs come first, so the notes sit at the end. */}
+        <div className="order-last min-w-0 xl:order-none"><NotePad key={video.id} video={video} yt={yt} handle={pad} height={Math.max(PAD_LEAST, tall)} /></div>
+        <div className="min-w-0 space-y-6 xl:col-span-2">
+          {ended && <Finished next={next} hold={tab === "quiz"} quiz={les} onQuiz={() => show("quiz")} onNext={goNext} onAgain={() => (setEnded(false), yt.seek(0, video.kind === "playlist" ? 0 : undefined))} />}
+          <section ref={tabs} aria-label="Study this video" className="card scroll-mb-6">
+            <div role="tablist" aria-label="Study this video" className="flex overflow-x-auto overflow-y-hidden border-b border-line px-1.5 sm:px-3">
+              {(Object.keys(TABS) as Tab[]).map((k) => <button key={k} id={`tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="lesson-tab" onClick={() => setTab(k)} className={cn("flex shrink-0 items-center gap-2 border-b-2 px-2 py-3.5 text-sm sm:px-3 sm:text-[15px]", tab === k ? "border-accent font-semibold" : "border-transparent text-muted hover:text-ink")}>{TABS[k]}{k === "quiz" && les.lesson && !les.lesson.quiz.submitted && <span className="h-2 w-2 rounded-full bg-mark" title="Ready" />}</button>)}
             </div>
             <div role="tabpanel" id="lesson-tab" aria-labelledby={`tab-${tab}`} className="p-4 sm:p-5">
               {tab === "related" && <RelatedTab related={related} onPlay={(v) => goNext(v, false)} />}
@@ -135,19 +141,28 @@ export default function Watch({ video }: { video: StudyVideo }) {
               {tab === "moments" && <Parts les={les} yt={yt} />}
             </div>
           </section>
-        </div>
-        <div className="min-w-0 space-y-6">
-          <Moments video={video} yt={yt} />
           {!wide && pages.length > 0 && (
             <section className="card p-5" aria-label="From your books">
               <h2 className="text-lg font-semibold">From your books</h2>
-              <ul className="-mx-2 mt-2">{pages.map((p) => <li key={`${p.bookId}${p.page}`}><Link href={`/book/${p.bookId}?page=${p.page}`} className="flex items-start gap-3 rounded-lg p-2 hover:bg-raised"><BookOpen size={17} className="mt-0.5 shrink-0 text-run" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{p.title}</span><span className="text-xs font-medium text-muted">Page {p.page}</span><span className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{p.text}</span></span></Link></li>)}</ul>
+              <ul className="-mx-2 mt-2 grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">{pages.map((p) => <li key={`${p.bookId}${p.page}`}><Link href={`/book/${p.bookId}?page=${p.page}`} className="flex items-start gap-3 rounded-lg p-2 hover:bg-raised"><BookOpen size={17} className="mt-0.5 shrink-0 text-run" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{p.title}</span><span className="text-xs font-medium text-muted">Page {p.page}</span><span className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{p.text}</span></span></Link></li>)}</ul>
             </section>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+/** The player's height, kept up to date as the window changes. */
+function useHeight(el: React.RefObject<HTMLElement | null>) {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!el.current) return;
+    const watch = new ResizeObserver(([e]) => setHeight(Math.round(e.contentRect.height)));
+    watch.observe(el.current);
+    return () => watch.disconnect();
+  }, [el]);
+  return height;
 }
 
 /** Lessons to go on to: the same topic first, then ones saved and not yet watched. */
@@ -174,7 +189,7 @@ function RelatedTab({ related: { list, topic, loading, error, retry }, onPlay }:
       {list.length ? (
         <ul className="-m-1 grid grid-cols-1 gap-x-3 gap-y-1 min-[480px]:grid-cols-2 lg:grid-cols-3">
           {list.map(({ video: v, about }, i) => (
-            <li key={v.id}><button onClick={() => onPlay(v)} className="flex h-full w-full items-start gap-3 rounded-xl p-2 text-left hover:bg-raised min-[480px]:block"><Thumb video={v} className="w-32 min-[480px]:w-full" /><span className="block min-w-0 flex-1">{i === 0 && <span className="mb-1 inline-block min-[480px]:mb-0 min-[480px]:mt-2 rounded bg-mark/20 px-1.5 py-0.5 text-xs font-medium">Up next</span>}<span title={v.title} className="line-clamp-2 break-words text-[15px] font-medium leading-snug min-[480px]:mt-2">{v.title}</span><span className="mt-1 block truncate text-sm text-muted">{v.channel}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><YouTubeMark className="h-[11px] w-[15px]" />{about ?? "From your videos"}</span></span></button></li>
+            <li key={v.id}><button onClick={() => onPlay(v)} className="flex h-full w-full items-start gap-3 rounded-xl p-2 text-left hover:bg-raised min-[480px]:max-xl:flex-col min-[480px]:max-xl:items-stretch xl:gap-4"><Thumb video={v} className="w-32 min-[480px]:max-xl:w-full xl:w-36 2xl:w-44" /><span className="block min-w-0 flex-1">{i === 0 && <span className="mb-1 inline-block rounded bg-mark/20 px-1.5 py-0.5 text-xs font-medium">Up next</span>}<span title={v.title} className="line-clamp-2 break-words text-[15px] font-medium leading-snug">{v.title}</span><span className="mt-1 block truncate text-sm text-muted">{v.channel}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><YouTubeMark className="h-[11px] w-[15px]" />{about ?? "From your videos"}</span></span></button></li>
           ))}
         </ul>
       ) : !error && <p className="text-muted">Nothing related was found for this one.</p>}
@@ -224,7 +239,7 @@ function Finished({ next, hold, quiz, onQuiz, onNext, onAgain }: { next?: Next; 
   }, [running, left, next]);
   const quizLeft = quiz.able && !quiz.lesson?.quiz.submitted;
   return (
-    <section aria-label="Lesson finished" className="card mt-4 animate-[rise_.22s_ease-out] p-5">
+    <section aria-label="Lesson finished" className="card animate-[rise_.22s_ease-out] p-5">
       <h2 className="flex items-center gap-2.5 text-lg font-semibold"><PartyPopper size={20} className="text-mark" />Lesson finished</h2>
       {rest && <p className="mt-1 text-muted">That&apos;s {MOST_IN_A_ROW} in a row. {quizLeft ? "Take the quiz while it's fresh, or have a break." : "Good time for a break."}</p>}
       <div className="mt-4 flex flex-wrap items-stretch gap-4">
@@ -340,48 +355,5 @@ function Parts({ les, yt }: { les: LessonState; yt: Player }) {
       <ul aria-label="Key moments" className="-mx-2 grid grid-cols-1 gap-x-4 md:grid-cols-2">{parts.map((p, i) => <li key={p.t}><button disabled={!yt.ready} onClick={() => yt.seek(p.t)} aria-current={i === now ? "true" : undefined} className={cn("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-raised", i === now && "bg-raised/70 font-medium")}><span className={cn("w-12 shrink-0 rounded-md px-1.5 py-1 text-center text-xs font-semibold tabular-nums", i === now ? "bg-mark text-[#16212b]" : "bg-raised")}>{clock(p.t)}</span><span className="min-w-0 break-words text-[15px]">{p.title}</span></button></li>)}</ul>
       <p className="mt-3 text-xs text-muted">Found by AI, so a time can be a few seconds out.</p>
     </>
-  );
-}
-
-const TAG_LOOK: Record<Tag, string> = { Important: "bg-mark/20 text-ink", Confused: "bg-danger/20 text-ink", Formula: "bg-run/20 text-ink" };
-/** Notes pinned to a second of the video. Pressing the time goes back to it. */
-function Moments({ video, yt }: { video: StudyVideo; yt: Player }) {
-  const [moments, setMoments] = useStudyState<Moment[]>("global", `video:${video.id}`, NO_MOMENTS);
-  const [text, setText] = useState("");
-  /** Held from the first letter, so the note marks what prompted it. */
-  const [at, setAt] = useState<{ t: number; index: number } | null>(null);
-  const list = [...moments].sort((a, b) => (a.index ?? 0) - (b.index ?? 0) || a.t - b.t);
-  const many = video.kind === "playlist";
-  function save(tag?: Tag) {
-    if (!text.trim() && !tag) return;
-    const when = at ?? { t: yt.now(), index: yt.spot.index };
-    setMoments((prev) => [...prev, { id: crypto.randomUUID(), t: Math.floor(when.t), ...(many ? { index: when.index } : {}), text: text.trim(), ...(tag ? { tag } : {}) }]);
-    setText("");
-    setAt(null);
-  }
-  return (
-    <section className="card flex flex-col p-5 xl:max-h-[min(620px,calc(100dvh-150px))]" aria-label="Notes on this video">
-      <h2 className="text-lg font-semibold">Notes</h2>
-      <form onSubmit={(e) => (e.preventDefault(), save())} className="mt-3">
-        <textarea aria-label="New note" value={text} rows={3} maxLength={2000} placeholder="Write while you watch" className="field w-full resize-y" onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), save())} onChange={(e) => {
-          setText(e.target.value);
-          if (!e.target.value) setAt(null);
-          else if (!at) setAt({ t: yt.now(), index: yt.spot.index });
-        }} />
-        <div className="mt-2 flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-sm tabular-nums text-muted"><Clock size={15} />{clock(at?.t ?? yt.spot.t)}</span><button className="btn btn-primary" disabled={!text.trim()}>Save note</button></div>
-        <div role="group" aria-label="Mark this moment" className="mt-3 flex flex-wrap gap-2">{TAGS.map((t) => <button key={t} type="button" onClick={() => save(t)} className="btn min-h-9 rounded-full px-3 text-sm">{t}</button>)}</div>
-      </form>
-      {list.length ? (
-        <ul className="-mx-2 mt-4 min-h-0 overflow-y-auto border-t border-line pt-2">
-          {list.map((m) => (
-            <li key={m.id} className="group flex items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-raised/60">
-              <button disabled={!yt.ready} onClick={() => yt.seek(m.t, m.index)} aria-label={`Play from ${clock(m.t)}`} className="mt-0.5 flex shrink-0 items-center gap-1 rounded-md bg-raised px-2 py-1 text-xs font-semibold tabular-nums hover:bg-line"><Play size={11} fill="currentColor" />{many && `${(m.index ?? 0) + 1}, `}{clock(m.t)}</button>
-              <p className="min-w-0 flex-1 whitespace-pre-line break-words text-[15px] leading-snug">{m.tag && <span className={cn("mr-2 inline-block rounded px-1.5 py-0.5 text-xs font-medium", TAG_LOOK[m.tag])}>{m.tag}</span>}{m.text}</p>
-              <button aria-label={`Delete note at ${clock(m.t)}`} className="shrink-0 rounded p-1 text-muted hover:text-danger" onClick={() => setMoments((prev) => prev.filter((x) => x.id !== m.id))}><Trash2 size={15} /></button>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="mt-4 text-sm text-muted">Each note remembers its moment in the video, so you can jump back to it.</p>}
-    </section>
   );
 }

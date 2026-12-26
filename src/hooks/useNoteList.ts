@@ -64,7 +64,8 @@ export function useNoteList(bookTitles: Map<string, string>) {
 }
 
 /** One of those notes, with the same shape as a book's notes so the same editor works for both. */
-export function useFreeNote(id: string) {
+/** `title` lets the note come into being with its first words, for notes that belong to a video. */
+export function useFreeNote(id: string, title?: string) {
   const key = contentKey(id);
   const [html, setHtml] = useStudyState("global", key, "");
   const status = useSaveStatus("global", key);
@@ -78,8 +79,9 @@ export function useFreeNote(id: string) {
     clearTimeout(waiting.current.timer);
     const text = noteText(waiting.current.html);
     waiting.current = null;
-    setList((prev) => prev.map((n) => (n.id === id ? { ...n, text: text.slice(0, KEPT_TEXT), words: wordCount(text), updatedAt: new Date().toISOString() } : n)));
-  }, [id, setList]);
+    const facts = { text: text.slice(0, KEPT_TEXT), words: wordCount(text), updatedAt: new Date().toISOString() };
+    setList((prev) => (prev.some((n) => n.id === id) ? prev.map((n) => (n.id === id ? { ...n, ...facts } : n)) : title && text ? [...prev, { id, title, ...facts }] : prev));
+  }, [id, title, setList]);
   useEffect(() => describe, [describe]);
 
   const update = useCallback((next: string) => {

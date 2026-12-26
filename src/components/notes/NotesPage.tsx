@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronLeft, Cloud, CloudOff, FolderPlus, Share2 } from "lucide-react";
+import { BookOpen, ChevronLeft, Cloud, CloudOff, FolderPlus, MonitorPlay, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AddToDialog } from "@/components/library/CollectionDialogs";
 import ShareDialog from "@/components/share/ShareDialog";
@@ -12,6 +12,7 @@ import { useWorkspace } from "@/components/shell/Workspace";
 import { useFreeNote } from "@/hooks/useNoteList";
 import { useNotes, type Notes } from "@/hooks/useNotes";
 import { noteText, wordCount, words } from "@/lib/notes";
+import { noteVideo } from "@/lib/stamps";
 import type { ShareItem } from "@/lib/share/files";
 import type { Book } from "@/lib/types/database.types";
 import NotesHome from "./NotesHome";
@@ -42,6 +43,7 @@ function FreeNotePage({ id }: { id: string }) {
   return (
     <NoteSheet
       notes={notes} title={title} item={`note:${id}`}
+      action={noteVideo(id) ? <a href={`/study?v=${noteVideo(id)}`} className="btn"><MonitorPlay size={16} />Open video</a> : undefined}
       heading={<input aria-label="Note name" value={draft ?? title} maxLength={120} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== null && (rename(draft), setDraft(null))} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="-mx-2 w-[calc(100%+1rem)] rounded-md bg-transparent px-2 text-2xl font-semibold tracking-tight hover:bg-raised/60" />}
     />
   );

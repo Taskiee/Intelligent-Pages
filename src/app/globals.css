@@ -204,3 +204,21 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 [data-cinema] .app-frame {
   display: none !important;
 }
+
+/* A time in a note, which goes to that moment of the video. */
+.notes-editor a[data-stamp] {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(var(--raised));
+  color: rgb(var(--ink));
+  font: 600 12px/22px "Inter Variable", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  cursor: pointer;
+}
+.notes-editor a[data-stamp]:hover { background: rgb(var(--line)); }
+.notes-editor a[data-stamp].ProseMirror-selectednode { outline: 2px solid rgb(var(--accent)); }
+/* Highlights are pale in both themes, so their words are dark, unless a text colour was chosen. */
+.notes-editor mark { color: #1b1b1b !important; }
+.notes-editor span[style*="color"] > mark { color: inherit !important; }

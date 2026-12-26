@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import { useEffect, useRef } from "react";
+import { EditorContent, Node, mergeAttributes, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { Bold, Highlighter, Italic, List, ListOrdered, Palette, Redo2, Table2, TextQuote, Underline, Undo2 } from "lucide-react";
+import { readStamp, stampHref, stampLabel, type Stamp } from "@/lib/stamps";
 import { cn } from "@/lib/utils";
 
 const FONTS = ["Times New Roman", "Arial", "Calibri"];
@@ -19,19 +20,59 @@ const FONT_STACK: Record<string, string> = {
 const INKS = [["Default", ""], ["Red", "#d64545"], ["Orange", "#c9730a"], ["Green", "#2c9063"], ["Blue", "#3b82c4"], ["Purple", "#8b63c9"]];
 const MARKS = [["None", ""], ["Yellow", "#ffe27a"], ["Green", "#b9ecc4"], ["Blue", "#bcdcfb"], ["Pink", "#fbc9de"]];
 
-export default function NotesEditor({ html, onChange }: { html: string; onChange: (html: string) => void }) {
+/** A time in a video. It's one piece, so it can't be half edited. */
+const StampNode = Node.create({
+  name: "stamp",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ video: { default: "", rendered: false }, t: { default: 0, rendered: false }, index: { default: 0, rendered: false } }),
+  parseHTML: () => [{ tag: "a[data-stamp]", getAttrs: (el) => readStamp((n) => el.getAttribute(n)) ?? false }],
+  renderHTML({ node, HTMLAttributes }) {
+    const s = node.attrs as Stamp;
+    return ["a", mergeAttributes(HTMLAttributes, { "data-stamp": s.video, "data-t": String(s.t), ...(s.index ? { "data-i": String(s.index) } : {}), href: stampHref(s) }), stampLabel(s)];
+  },
+  renderText: ({ node }) => stampLabel(node.attrs as Stamp),
+});
+
+type Props = {
+  html: string;
+  onChange: (html: string) => void;
+  placeholder?: string;
+  onEditor?: (editor: Editor | null) => void;
+  /** Handles a pressed time. Without it, or when it returns false, the video opens at that time. */
+  onStamp?: (stamp: Stamp) => boolean;
+};
+export default function NotesEditor({ html, onChange, placeholder, onEditor, onStamp }: Props) {
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2] }, codeBlock: false, code: false, link: false }),
       Highlight.configure({ multicolor: true }),
       TextStyleKit.configure({ backgroundColor: false, fontSize: false, lineHeight: false }),
+      StampNode,
       TableKit.configure({ table: { resizable: false } }),
     ],
     content: html,
-    editorProps: { attributes: { "aria-label": "Notes", role: "textbox", "aria-multiline": "true" } },
+    editorProps: { scrollThreshold: 20, scrollMargin: 28, attributes: { "aria-label": "Notes", role: "textbox", "aria-multiline": "true" } },
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : e.getHTML()),
   });
+
+  const tell = useRef(onEditor);
+  tell.current = onEditor;
+  useEffect(() => {
+    tell.current?.(editor);
+    return () => tell.current?.(null);
+  }, [editor]);
+  function press(e: React.MouseEvent) {
+    const link = (e.target as HTMLElement).closest?.("a[data-stamp]");
+    const s = link && readStamp((n) => link.getAttribute(n));
+    if (s) {
+      e.preventDefault();
+      // A full load, because the video page has its own security headers.
+      if (!onStamp?.(s)) window.location.assign(stampHref(s));
+    } else if (e.target === e.currentTarget) editor?.commands.focus("end");
+  }
 
   // Text sent from the book arrives through `html`; typing already matches it.
   useEffect(() => {
@@ -43,7 +84,8 @@ export default function NotesEditor({ html, onChange }: { html: string; onChange
   return (
     <div className="flex h-full min-h-0 flex-col">
       {editor && <Toolbar editor={editor} />}
-      <div className="notes-editor min-h-0 flex-1 cursor-text overflow-auto text-[15px]" onClick={(e) => e.target === e.currentTarget && editor?.commands.focus("end")}>
+      <div className="notes-editor relative min-h-0 flex-1 cursor-text overflow-auto text-[15px]" onClick={press}>
+        {placeholder && !html && <p aria-hidden className="pointer-events-none absolute left-4 top-3.5 leading-[1.6] text-muted">{placeholder}</p>}
         <EditorContent editor={editor} className="h-full [&>div]:h-full" />
       </div>
     </div>
