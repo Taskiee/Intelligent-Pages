@@ -11,10 +11,10 @@ const BELLY = "M14 99C12 106 11.500 112 11.500 119C11.500 143 21 163 36.500 180.
 const HEAD = "M3 22.500C24 22 44 21.500 64.500 23C78 17.500 91 15 105.250 15C119.500 15 132.500 17.500 146 23C166.500 21.500 186.500 22 207.500 22.500C208.500 32 201 39 190 39.500C197 52 200 66 201 79C201 90 199 96 196.500 99C184 119 160 129 135 127C126 126 119 124 113 122.500C115 129 111 137 105.250 138.500C99.500 137 95.500 129 97.500 122.500C91.500 124 84.500 126 75.500 127C50.500 129 26.500 119 14 99C11.500 96 9.500 90 9.500 79C10.500 66 13.500 52 20.500 39.500C9.500 39 2 32 3 22.500Z";
 const WING = "M-7 -4C-16 24 -12 58 6 84C18 62 22 26 9 -5C4 -10 -4 -10 -7 -4Z";
 
-type Props = { act: Act; mood: Mood; pupils: React.RefObject<SVGGElement>[]; ball: React.RefObject<SVGGElement>; className?: string };
-export default function Owl({ act, mood, pupils, ball, className }: Props) {
+type Props = { act: Act; mood?: Mood; /** Left out when CSS moves them, as in the menu logo. */ pupils?: React.RefObject<SVGGElement>[]; ball?: React.RefObject<SVGGElement>; viewBox?: string; className?: string };
+export default function Owl({ act, mood = "", pupils, ball, viewBox = "-60 -92 330 356", className }: Props) {
   return (
-    <svg viewBox="-60 -92 330 356" className={className} data-act={act} data-mood={mood} aria-hidden>
+    <svg viewBox={viewBox} className={className} data-act={act} data-mood={mood} aria-hidden>
       <ellipse className="owl-ground" cx="105.250" cy="255.500" rx="64" ry="4.700" fill={INK} />
       <g className="owl-body">
         <g transform="translate(18 112)"><path className="owl-wing owl-wing-left" d={WING} fill={INK} /></g>
@@ -27,7 +27,7 @@ export default function Owl({ act, mood, pupils, ball, className }: Props) {
             {[64, 146.500].map((x, i) => (
               <g key={x} transform={`translate(${x} 76.500)`}>
                 <circle r="41.500" fill="#fff" />
-                <g ref={pupils[i]}><circle cx={i ? -1 : 1.5} cy="2" r="18" fill={INK} /><circle cx={i ? 7 : -5.5} cy="-12" r="8.500" fill="#fff" /></g>
+                <g ref={pupils?.[i]} className="owl-pupil"><circle cx={i ? -1 : 1.5} cy="2" r="18" fill={INK} /><circle cx={i ? 7 : -5.5} cy="-12" r="8.500" fill="#fff" /></g>
                 <path className="owl-lid" d="M-43 -43H43V0A43 43 0 0 1 -43 0Z" fill={INK} />
               </g>
             ))}

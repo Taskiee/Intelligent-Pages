@@ -69,7 +69,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const nav = (
     <div className="flex h-full flex-col px-3 pb-4 pt-5">
       <div className="flex items-center justify-between pl-3">
-        <Link href="/library" className="rounded"><Logo /></Link>
+        <Logo href="/library" />
         <button className="btn btn-quiet btn-icon md:hidden" onClick={() => setDrawer(false)} aria-label="Close menu"><X size={19} /></button>
       </div>
       <nav aria-label="Main" className="-mx-1 mt-6 min-h-0 flex-1 space-y-1 overflow-y-auto p-1">

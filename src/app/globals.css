@@ -282,3 +282,28 @@ svg[data-mood="no"] .owl-head { animation: owl-no 500ms ease-in-out; }
 svg[data-mood="spin"] .owl-face { animation: owl-spin 1000ms ease-in-out; }
 @keyframes owl-spin { 0%, 100% { transform: none; } 28% { transform: translateX(62px) scaleX(0); } 29%, 60% { transform: translateX(-62px) scaleX(0); } }
 .owl-stage[data-still] :is(.owl-lid, .owl-page) { display: none; }
+
+/* The menu owl grows while it does its act, then goes back to being the logo. */
+.owl-logo-big {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #1ba3bb 86%, transparent);
+  pointer-events: none;
+  transform-origin: 28px 28px;
+  animation: owl-logo 4200ms ease-in-out both;
+}
+@keyframes owl-logo { 0%, 100% { transform: scale(0.385); } 7%, 93% { transform: scale(1); } }
+.owl-logo:active img { transform: scale(0.92); }
+.owl-logo [data-act="listen"] .owl-pupil { animation: owl-scan 1.6s ease-in-out infinite alternate; }
+@keyframes owl-scan { from { transform: translate(-9px, 13px); } to { transform: translate(9px, 13px); } }
+.owl-logo [data-act="watch"] .owl-pupil { transform: translate(12px, 8px); }
+.owl-logo [data-act="quiz"] .owl-body { animation: owl-yes 550ms ease-out 900ms 2; }
+.owl-logo [data-act="quiz"] .owl-wing-right { transform: rotate(-118deg); }
+.owl-logo [data-act="play"] .owl-pupil { transform: translate(0, -14px); }
+.owl-logo [data-act="play"] .owl-ball { animation: owl-ball 550ms cubic-bezier(0.2, 0.7, 0.5, 1) infinite alternate; }
+@keyframes owl-ball { from { transform: translate(105px, 0); } to { transform: translate(105px, -34px); } }
+.owl-logo [data-act="play"] .owl-body { animation: owl-hop 1100ms ease-out infinite; }
