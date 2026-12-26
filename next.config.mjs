@@ -15,10 +15,14 @@ const nextConfig = {
         // Lets the voice engine use several processor cores, which makes
         // narration several times faster. "require-corp" rather than
         // "credentialless", because Safari only supports this one.
+        // The video page is left out: it would block YouTube's player.
+        source: "/((?!study$).*)",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "require-corp" }],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],

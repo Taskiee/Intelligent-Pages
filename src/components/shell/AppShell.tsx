@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Gamepad2, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Gamepad2, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, MonitorPlay, type LucideIcon } from "lucide-react";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { ProgressChip } from "@/components/progress/ProgressPage";
@@ -23,6 +23,7 @@ const READING: Item[] = [
   { href: "/collections", label: "Collections", icon: Folder },
   { href: "/favorites", label: "Favorites", icon: Heart },
   { href: "/planner", label: "Planner", icon: CalendarCheck },
+  { href: "/study", label: "YouStudy", icon: MonitorPlay },
   { href: "/notes", label: "Notes", icon: NotebookPen },
   { href: "/quiz", label: "Quiz", icon: CircleHelp },
   { href: "/cards", label: "Cards", icon: Layers },
@@ -72,10 +73,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <nav aria-label="Main" className="-mx-1 mt-6 min-h-0 flex-1 space-y-1 overflow-y-auto p-1">
         {items.map(({ href, label, icon: Icon }) => {
           const on = pathname === href;
+          // The video page needs a full load, because its security headers differ.
+          const To = href === "/study" && !on ? "a" : Link;
           return (
-            <Link key={label} href={href} aria-current={on ? "page" : undefined} className={cn("flex min-h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors", on ? "bg-raised font-medium text-ink" : "text-muted hover:bg-raised/60 hover:text-ink")}>
+            <To key={label} href={href} aria-current={on ? "page" : undefined} className={cn("flex min-h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors", on ? "bg-raised font-medium text-ink" : "text-muted hover:bg-raised/60 hover:text-ink")}>
               <Icon size={18} className="shrink-0" />{label}{href === "/cards" && due.length > 0 && <span className="ml-auto rounded-full bg-mark px-2 py-0.5 text-xs font-semibold tabular-nums text-[#16212b]" title="To revise today">{due.length}<span className="sr-only"> to revise today</span></span>}
-            </Link>
+            </To>
           );
         })}
       </nav>
