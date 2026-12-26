@@ -3,92 +3,112 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Clock, Ellipsis, ExternalLink, ListVideo, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock, Ellipsis, ArrowRight, ExternalLink, ListVideo, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { Page } from "@/components/shell/AppShell";
 import Dialog from "@/components/ui/Dialog";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import { matches } from "@/lib/library";
 import { forgetStudyState, useStudyReady, useStudyState } from "@/lib/study/store";
+import { readBox, type Row } from "@/lib/suggest";
 import { cn } from "@/lib/utils";
 import { clock, readYouTube, watched, watchUrl, type Moment, type StudyVideo } from "@/lib/videos";
+import Discover, { MoreVideos, ROWS, SearchResults, YouTubeMark, useAddVideo } from "./Discover";
+import { useVideos } from "./useVideos";
 import { useYouTube } from "./useYouTube";
 
-const NONE: StudyVideo[] = [];
 const NO_MOMENTS: Moment[] = [];
-const useVideos = () => useStudyState<StudyVideo[]>("global", "videos", NONE);
 /** Until a page without the narration headers has loaded, YouTube's frame would stay blank. */
 const blocked = () => typeof window === "undefined" || window.crossOriginIsolated;
 
-export default function StudyPage({ id }: { id?: string }) {
+export default function StudyPage({ id, query, more }: { id?: string; query?: string; more?: string }) {
   const [videos] = useVideos();
   const ready = useStudyReady("global", "videos");
   const [here, setHere] = useState(false);
   useEffect(() => setHere(!blocked()), []);
   const open = id ? videos.find((v) => v.id === id) : undefined;
   if (open) return here ? <Watch key={open.id} video={open} /> : <Page title="YouStudy"><p className="text-muted">Opening the video</p></Page>;
-  return <VideoList missing={!!id && ready} />;
-}
-
-function VideoList({ missing }: { missing: boolean }) {
-  const [videos, setVideos] = useVideos();
-  const ready = useStudyReady("global", "videos");
-  const router = useRouter();
-  const [url, setUrl] = useState("");
-  const [whole, setWhole] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const link = readYouTube(url);
-  const both = !!link?.video && !!link.list;
-  const shown = [...videos].filter((v) => matches(`${v.title} ${v.channel}`, query)).sort((a, b) => (b.openedAt ?? b.addedAt).localeCompare(a.openedAt ?? a.addedAt));
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!url.trim() || busy) return;
-    if (!link) return setError("That isn't a YouTube link. Copy it from YouTube's Share button.");
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/video?url=${encodeURIComponent(url.trim())}${both && whole ? "&all=1" : ""}`);
-      const info = await res.json();
-      if (!res.ok) throw new Error(info.error);
-      const { at, ...rest } = info as StudyVideo;
-      setVideos((prev) => (prev.some((v) => v.id === rest.id) ? prev : [{ ...rest, ...(at ? { at } : {}), addedAt: new Date().toISOString() }, ...prev]));
-      setUrl("");
-      router.push(`/study?v=${rest.id}`);
-    } catch (err) {
-      setError(err instanceof Error && !(err instanceof TypeError) && !(err instanceof SyntaxError) ? err.message : "The video couldn't be added. Check your connection.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const row = (Object.keys(ROWS) as Row[]).find((r) => r === more);
   return (
-    <Page wide title="YouStudy" intro="Watch YouTube lessons here, without the feed and suggestions around them.">
-      {missing && <p role="alert" className="note mb-6">That video was removed from your list.</p>}
-      <form onSubmit={add} className="card p-4 sm:p-5">
-        <label className="block text-sm font-medium" htmlFor="yt">Paste a YouTube link</label>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <input id="yt" type="text" inputMode="url" autoComplete="off" value={url} placeholder="https://www.youtube.com/watch?v=" onChange={(e) => (setUrl(e.target.value), setError(null))} className="field min-h-12 min-w-0 flex-1 basis-64" />
-          <button className="btn btn-primary min-h-12 px-5" disabled={!url.trim() || busy}><Plus size={18} />{busy ? "Adding" : "Add and watch"}</button>
-        </div>
-        {both && <label className="mt-3 flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-[18px] w-[18px] accent-[rgb(var(--accent))]" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Add the whole playlist this video is in</label>}
-        {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : <p className="mt-3 text-sm text-muted">Works with videos, Shorts, live streams and playlists.</p>}
-      </form>
-      {videos.length > 5 && <label className="relative mt-6 block max-w-xl"><Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search your videos" placeholder="Search your videos" value={query} onChange={(e) => setQuery(e.target.value)} className="field min-h-11 w-full !pl-10" /></label>}
-      {shown.length ? <ul className="mt-7 grid gap-x-5 gap-y-7 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{shown.map((v) => <VideoCard key={v.id} video={v} />)}</ul>
-        : <p className="mt-7 text-muted">{!ready ? "Opening your videos" : query.trim() ? `Nothing matches “${query.trim()}”.` : "Videos you add stay here, and carry on where you stopped."}</p>}
+    <Page wide title="YouStudy" intro="YouTube lessons that match your books, without the feed around them.">
+      {!!id && ready && <p role="alert" className="note mb-6">That video was removed from your list.</p>}
+      <FindBox key={query} query={query} />
+      {query ? <SearchResults query={query} /> : row ? <MoreVideos key={row} row={row} /> : more === "saved" ? <Saved all /> : <><Saved />{here && <Discover />}</>}
     </Page>
   );
 }
 
-function VideoCard({ video: v }: { video: StudyVideo }) {
+/** One box for a link or for words. */
+function FindBox({ query }: { query?: string }) {
+  const addVideo = useAddVideo();
+  const router = useRouter();
+  const [text, setText] = useState(query ?? "");
+  const [whole, setWhole] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const box = readBox(text);
+  const link = readYouTube(text);
+  const both = !!link?.video && !!link.list;
+
+  async function go(e: React.FormEvent) {
+    e.preventDefault();
+    if (!box || busy) return;
+    if ("search" in box) return router.push(`/study?q=${encodeURIComponent(box.search)}`);
+    if ("wrong" in box) return setError("That isn't a YouTube video or playlist link. Copy it from YouTube's Share button.");
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/video?url=${encodeURIComponent(text.trim())}${both && whole ? "&all=1" : ""}`);
+      const info = await res.json();
+      if (!res.ok) throw new Error(info.error);
+      const { at, ...rest } = info as StudyVideo;
+      addVideo({ ...rest, ...(at ? { at } : {}) });
+      router.push(`/study?v=${rest.id}`);
+    } catch (err) {
+      setError(err instanceof Error && !(err instanceof TypeError) && !(err instanceof SyntaxError) ? err.message : "The video couldn't be added. Check your connection.");
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={go} role="search" className="card p-4 sm:p-5">
+      <label className="block text-sm font-medium" htmlFor="yt">Search YouTube, or paste a link</label>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <span className="relative min-w-0 flex-1 basis-64"><Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input id="yt" type="text" enterKeyHint="search" autoComplete="off" value={text} placeholder="Bond duration, WACC, or a YouTube link" onChange={(e) => (setText(e.target.value), setError(null))} className="field min-h-12 w-full !pl-11" /></span>
+        <button className="btn btn-primary min-h-12 px-5" disabled={!box || busy}>{box && "link" in box ? <><Plus size={18} />{busy ? "Adding" : "Add and watch"}</> : <><Search size={18} />Search</>}</button>
+      </div>
+      {both && <label className="mt-3 flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-[18px] w-[18px] accent-[rgb(var(--accent))]" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Add the whole playlist this video is in</label>}
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
+  );
+}
+
+/** The reader's own videos: a line of them on the front page, or all. */
+function Saved({ all }: { all?: boolean }) {
+  const [videos] = useVideos();
+  const ready = useStudyReady("global", "videos");
+  const [query, setQuery] = useState("");
+  const sorted = [...videos].sort((a, b) => (all ? 0 : Number(!!a.done) - Number(!!b.done)) || (b.openedAt ?? b.addedAt).localeCompare(a.openedAt ?? a.addedAt));
+  const shown = sorted.filter((v) => matches(`${v.title} ${v.channel}`, query));
+  if (!all && !videos.length) return null;
+  const grid = "grid gap-x-5 gap-y-7 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
+  return (
+    <section aria-label="Your videos" className="mt-9">
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">{all && <Link href="/study" className="btn btn-quiet -ml-2 pl-2"><ChevronLeft size={18} />Back</Link>}<h2 className="text-lg font-semibold">Your videos</h2></div>
+        {!all && videos.length > 3 && <Link href="/study?more=saved" className="btn rounded-full px-4">See all {videos.length}<ArrowRight size={16} /></Link>}
+      </div>
+      {all && videos.length > 5 && <label className="relative mb-6 block max-w-xl"><Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search your videos" placeholder="Search your videos" value={query} onChange={(e) => setQuery(e.target.value)} className="field min-h-11 w-full !pl-10" /></label>}
+      {shown.length ? <ul className={grid}>{(all ? shown : shown.slice(0, 4)).map((v, i) => <VideoCard key={v.id} video={v} last={!all && i === 3} />)}</ul> : <p className="text-muted">{!ready ? "Opening your videos" : query.trim() ? `Nothing matches “${query.trim()}”.` : "Videos you watch or save are kept here."}</p>}
+    </section>
+  );
+}
+
+function VideoCard({ video: v, last }: { video: StudyVideo; /** Fourth in a line, so only wide screens have room. */ last?: boolean }) {
   const [, setVideos] = useVideos();
   const [removing, setRemoving] = useState(false);
   const pct = watched(v);
   const change = (patch: Partial<StudyVideo>) => setVideos((prev) => prev.map((x) => (x.id === v.id ? { ...x, ...patch } : x)));
   return (
-    <li className="lift relative rounded-xl border border-transparent">
+    <li className={cn("lift relative rounded-xl border border-transparent", last && "lg:max-2xl:hidden")}>
       <Link href={`/study?v=${v.id}`} className="block rounded-xl">
         <span className="relative block aspect-video overflow-hidden rounded-xl bg-raised">
           {v.cover ? (
@@ -142,7 +162,7 @@ function Watch({ video }: { video: StudyVideo }) {
             <div className="flex flex-wrap gap-2">
               {spot.count > 1 && <span className="flex items-center gap-1"><button className="btn btn-icon" aria-label="Previous video" disabled={spot.index < 1} onClick={() => yt.go(spot.index - 1)}><ChevronLeft size={18} /></button><span className="px-1 text-sm tabular-nums text-muted">{spot.index + 1} of {spot.count}</span><button className="btn btn-icon" aria-label="Next video" disabled={spot.index >= spot.count - 1} onClick={() => yt.go(spot.index + 1)}><ChevronRight size={18} /></button></span>}
               <button className="btn" onClick={() => change({ done: !video.done })}><Check size={16} />{video.done ? "Mark as not watched" : "Mark as watched"}</button>
-              <a className="btn" href={watchUrl(video, spot.t, spot.playing)} target="_blank" rel="noopener" onClick={yt.pause}><ExternalLink size={17} />YouTube</a>
+              <a className="btn" href={watchUrl(video, spot.t, spot.playing)} target="_blank" rel="noopener" onClick={yt.pause}><YouTubeMark />YouTube</a>
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { mergeRewards, type Rewards } from "./rewards";
 
 /** Lists of names to dates or versions, where every entry stands alone. */
-const MAPS = new Set(["opened", "covers"]);
+const MAPS = new Set(["opened", "covers", "videoTopics"]);
 const idOf = (x: unknown) => {
   const o = x as { id?: unknown; page?: unknown } | null;
   return typeof x === "object" && o ? String(o.id ?? o.page ?? JSON.stringify(x)) : String(x);

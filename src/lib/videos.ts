@@ -23,7 +23,6 @@ const LIST = /^[\w-]{12,64}$/;
 /** Reads the usual kinds of YouTube link: watch, youtu.be, Shorts, live, embed and playlist. */
 export function readYouTube(input: string): YouTubeLink | null {
   const text = input.trim();
-  if (VIDEO.test(text)) return { video: text };
   let url: URL;
   try {
     url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
