@@ -34,7 +34,7 @@ export default function ProgressPage() {
   const all = badges(rewards);
   return (
     <Page title="Your progress" intro="Points come from studying and right answers, not from time spent here.">
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="card flex items-center gap-5 p-5" aria-label="Today">
           <Ring value={points} of={rewards.goal} size={104} width={10}><span className="text-2xl font-semibold tabular-nums">{points}</span></Ring>
           <div className="min-w-0"><h2 className="font-semibold">{points >= rewards.goal ? "Goal reached" : `${rewards.goal - points} to go today`}</h2><label className="mt-2 block text-sm text-muted">Daily goal<select value={rewards.goal} onChange={(e) => setGoal(Number(e.target.value))} className="field mt-1 w-full">{GOALS.map((g) => <option key={g} value={g}>{g} points</option>)}</select></label></div>
@@ -54,17 +54,17 @@ export default function ProgressPage() {
       <section className="card mt-6 p-5" aria-label="Last 12 weeks">
         <h2 className="text-lg font-semibold">Last 12 weeks</h2>
         <div className="mt-4 grid max-w-2xl grid-cols-12 gap-1 sm:gap-1.5">
-          {weeks.map((w) => <div key={w[0]} className="grid gap-1 sm:gap-1.5">{w.map((d) => {
+          {weeks.map((w) => <div key={w[0]} className="grid grid-cols-1 gap-1 sm:gap-1.5">{w.map((d) => {
             const p = rewards.days[d]?.p ?? 0;
             return <span key={d} title={`${dayLabel(d, today)}: ${p} points`} className={cn("aspect-square rounded-[4px]", d > today ? "opacity-0" : !p ? "bg-raised" : p >= rewards.goal ? "bg-good" : p >= rewards.goal / 2 ? "bg-good/65" : "bg-good/35", d === today && "ring-1 ring-ink")} />;
           })}</div>)}
         </div>
         <p className="mt-3 text-sm text-muted">Since {dayDate(first).toLocaleDateString(undefined, { day: "numeric", month: "long" })}. The brightest days are the ones you met your goal.</p>
       </section>
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <section aria-label="Badges">
           <h2 className="text-lg font-semibold">Badges <span className="font-normal text-muted">{all.filter((b) => b.have >= b.need).length} of {all.length}</span></h2>
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {all.map((b) => {
               const won = b.have >= b.need;
               return (

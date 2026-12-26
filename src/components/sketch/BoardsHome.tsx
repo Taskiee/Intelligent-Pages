@@ -32,14 +32,14 @@ export default function BoardsHome({ view }: { view: View }) {
   return (
     <Page title={heading} intro={intro} action={<button className="btn btn-primary min-h-11" onClick={() => setCreating("blank")}><Plus size={18} />New whiteboard</button>}>
       {view === "templates" ? (
-        <ul className="grid gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3">
           {TEMPLATES.map((t) => <li key={t.id}><button onClick={() => setCreating(t.id)} className="card flex w-full items-center gap-4 p-5 text-left hover:bg-raised/60"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-raised">{t.id === "blank" ? <PenLine size={20} /> : <Workflow size={20} />}</span><span><span className="block font-semibold">{t.title}</span><span className="mt-0.5 block text-sm text-muted">{t.hint}</span></span></button></li>)}
         </ul>
       ) : !ready ? <p className="text-muted">Opening your whiteboards</p> : view !== "home" ? (
         shown.length ? <BoardGrid boards={shown} /> : <p className="text-muted">{view === "favorites" ? "Press the heart on any whiteboard to keep it here." : "Whiteboards you make will be listed here."}</p>
       ) : boards.length ? (
         <>
-          {open.length > 0 && <Section title="Continue"><div className="grid gap-5 lg:grid-cols-2">{open.slice(0, 2).map((b) => <OpenBoard key={b.id} board={b} />)}</div></Section>}
+          {open.length > 0 && <Section title="Continue"><div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{open.slice(0, 2).map((b) => <OpenBoard key={b.id} board={b} />)}</div></Section>}
           <div className={open.length ? "mt-10" : ""}><Section title="Saved whiteboards" href="/sketch/recent"><BoardGrid boards={boards.slice(0, 8)} /></Section></div>
         </>
       ) : (
@@ -92,7 +92,7 @@ function OpenBoard({ board }: { board: BoardMeta }) {
 }
 
 function BoardGrid({ boards }: { boards: BoardMeta[] }) {
-  return <ul className="grid gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{boards.map((b) => <BoardCard key={b.id} board={b} />)}</ul>;
+  return <ul className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{boards.map((b) => <BoardCard key={b.id} board={b} />)}</ul>;
 }
 
 function BoardCard({ board }: { board: BoardMeta }) {

@@ -57,7 +57,7 @@ export default function PlanDialog({ planner, task, start, onClose }: { planner:
           <label className={label}>Time, if any<input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} /></label>
           <label className={label}>Minutes<input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} className={field} /></label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className={label}>Remind me<select value={time ? remind : ""} disabled={!time} onChange={(e) => setRemind(e.target.value)} className={field}>{REMIND.map(([v, t]) => <option key={v} value={v}>{!time && v === "" ? "Set a time first" : t}</option>)}</select></label>
           {books.length > 0 && <label className={label}>Book<select value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}><option value="">No book</option>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}</select></label>}
           {!task && <label className={label}>Repeat<select value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)} className={field}><option value="none">Doesn&apos;t repeat</option><option value="daily">Every day</option><option value="weekdays">Monday to Friday</option><option value="weekly">Every week</option></select></label>}

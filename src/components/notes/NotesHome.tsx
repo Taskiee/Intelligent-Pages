@@ -57,7 +57,7 @@ export default function NotesHome({ groupId }: { groupId?: string }) {
       </div>
       {list.failed && <p role="alert" className="note mt-6">Notes from your books couldn&apos;t be loaded. <button className="link" onClick={list.refresh}>Try again</button></p>}
       <div className="mt-6">
-        {shown.length ? <ul className="grid gap-5 min-[560px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{shown.map((n) => <Card key={n.id} note={n} list={list} />)}</ul>
+        {shown.length ? <ul className="grid grid-cols-1 gap-5 min-[560px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{shown.map((n) => <Card key={n.id} note={n} list={list} />)}</ul>
           : list.loading ? <p className="text-muted">Opening your notes</p>
           : query.trim() ? <p className="text-muted">No note matches “{query.trim()}”.</p>
           : group ? <p className="text-muted">This group is empty. <button className="link" onClick={() => setDialog("edit")}>Choose notes for it</button></p>

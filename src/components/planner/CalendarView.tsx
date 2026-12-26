@@ -23,7 +23,7 @@ export default function CalendarView({ planner, day, setDay, open }: { planner: 
   const score = dayScore(all, day);
   const go = (to: string) => (setMonth(to), setDay(to));
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section className="card overflow-hidden" aria-label="Month">
         <div className="flex items-center gap-1 px-4 py-3 sm:px-5">
           <h2 aria-live="polite" className="flex-1 text-lg font-semibold">{dayDate(month).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>

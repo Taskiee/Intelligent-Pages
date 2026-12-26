@@ -245,7 +245,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
           <div role="tablist" aria-label="View" className="flex shrink-0 border-b border-line bg-raised p-1 md:hidden">
             {(["page", "text"] as const).map((v) => <button key={v} role="tab" aria-selected={narrowView === v} onClick={() => setNarrowView(v)} className={cn("min-h-9 flex-1 rounded text-sm font-medium", narrowView === v ? "bg-panel " : "text-muted")}>{v === "page" ? "Original page" : "Text"}</button>)}
           </div>
-          <div className="grid min-h-0 flex-1 md:grid-cols-2">
+          <div className="grid grid-cols-1 min-h-0 flex-1 md:grid-cols-2">
             <div className={cn("min-h-0 min-w-0", narrowView !== "page" && "max-md:hidden")}>
               <OriginalPanel doc={doc} pageNumber={pageNumber} page={pageState.page} activeId={current?.elementId ?? null} focusIds={current?.focusIds ?? NO_IDS} speaking={speaking} onListen={(id) => narration.playAt(id, 0)} />
             </div>

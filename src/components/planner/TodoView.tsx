@@ -19,7 +19,7 @@ export default function TodoView({ planner, open }: { planner: Planner; open: Op
   const spent = mine.reduce((n, t) => n + (t.done ? t.duration : t.duration - secondsLeft(t, planner.now)), 0);
   const pct = planned ? Math.round((spent / planned) * 100) : 0;
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-6">
         {late.length > 0 && (
           <section className="card border-mark/60 p-5 sm:p-6" aria-label="Not finished">

@@ -71,7 +71,7 @@ export default function SharePage() {
   const { icon: Icon, empty, href } = KINDS[kind];
   return (
     <Page wide title="Share" intro="Send anything you've made to a WhatsApp chat, as a link to a PDF, Word file or picture.">
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div>
           <div role="group" aria-label="What to share" className="flex flex-wrap gap-2">
             {ORDER.map((k) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-[15px]", kind === k ? "border-transparent bg-accent text-on-accent" : "border-line text-muted hover:text-ink")}>{KINDS[k].name}<span className="text-sm tabular-nums opacity-75">{rows[k].length || ""}</span></button>)}

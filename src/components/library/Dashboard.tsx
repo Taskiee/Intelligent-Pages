@@ -46,7 +46,7 @@ export default function Dashboard({ upload }: { upload: boolean }) {
           <section aria-label="Search results"><p role="status" className="mb-4 text-sm text-muted">{found.length ? `${found.length} ${found.length === 1 ? "book" : "books"}` : "No book matches your search."}</p><BookGrid books={found} /></section>
         ) : books.length > 0 ? (
           <>
-            <Section title="Continue reading" href="/recent"><div className="grid gap-5 lg:grid-cols-2">{books.slice(0, 2).map((b) => <ContinueCard key={b.id} book={b} />)}</div></Section>
+            <Section title="Continue reading" href="/recent"><div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{books.slice(0, 2).map((b) => <ContinueCard key={b.id} book={b} />)}</div></Section>
             <div className="mt-10"><Section title="Recent documents" href="/recent"><BookGrid books={books.slice(0, 8)} /></Section></div>
             {collections.length > 0 && <div className="mt-10"><Section title="Collections" href="/collections"><CollectionGrid collections={collections.slice(0, 4)} /></Section></div>}
           </>

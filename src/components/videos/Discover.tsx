@@ -69,7 +69,7 @@ export function FoundCard({ video: v }: { video: FoundVideo }) {
   );
 }
 
-const GRID = "grid gap-5 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
+const GRID = "grid grid-cols-1 gap-5 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
 /** As many cards as fit on one line: two, three or four. */
 const ONE_LINE = "[&>*:nth-child(n+4)]:hidden 2xl:[&>*:nth-child(4)]:block min-[520px]:max-lg:[&>*:nth-child(3)]:hidden";
 const Waiting = ({ many }: { many: number }) => <ul aria-label="Loading videos" className={cn(GRID, many <= SHOWN && ONE_LINE)}>{Array.from({ length: many }, (_, i) => <li key={i} className="card animate-pulse p-1.5"><span className="block aspect-video rounded-lg bg-raised" /><span className="block space-y-2 px-2 pb-3 pt-4"><span className="block h-4 w-4/5 rounded bg-raised" /><span className="block h-3 w-1/2 rounded bg-raised" /></span></li>)}</ul>;

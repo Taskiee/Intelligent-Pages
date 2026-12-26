@@ -89,7 +89,7 @@ function Saved({ all }: { all?: boolean }) {
   const sorted = [...videos].sort((a, b) => (all ? 0 : Number(!!a.done) - Number(!!b.done)) || (b.openedAt ?? b.addedAt).localeCompare(a.openedAt ?? a.addedAt));
   const shown = sorted.filter((v) => matches(`${v.title} ${v.channel}`, query));
   if (!all && !videos.length) return null;
-  const grid = "grid gap-x-5 gap-y-7 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
+  const grid = "grid grid-cols-1 gap-x-5 gap-y-7 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
   return (
     <section aria-label="Your videos" className="mt-9">
       <div className="mb-4 flex items-center justify-between gap-4">
@@ -150,7 +150,7 @@ function Watch({ video }: { video: StudyVideo }) {
   return (
     <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
       <Link href="/study" className="btn btn-quiet -ml-2 pl-2"><ChevronLeft size={18} />All videos</Link>
-      <div className="mt-3 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mt-3 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           {/* Nothing may cover YouTube's player, so everything of ours sits around it. */}
           <div className="mx-auto w-full max-w-[calc((100dvh-250px)*16/9)] max-sm:max-w-none">

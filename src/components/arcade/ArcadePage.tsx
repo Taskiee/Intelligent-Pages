@@ -29,7 +29,7 @@ export default function ArcadePage() {
       {none ? <div className="card mb-8 flex flex-wrap items-center justify-between gap-4 p-5"><div><h2 className="font-semibold">Make a quiz first</h2><p className="mt-0.5 text-muted">The games ask questions from quizzes you&apos;ve made, or from a question PDF.</p></div><div className="flex gap-2"><Link href="/quiz" className="btn btn-primary">Make a quiz</Link><Link href="/quiz?upload=1" className="btn">Use a PDF</Link></div></div> : (
         <label className="mb-8 block max-w-md text-sm">Questions from<select className="field mt-1.5 min-h-11 w-full text-[15px]" value={chosen} disabled={loading} onChange={(e) => setSource(e.target.value)}><option value="">All quizzes</option>{sources.map((s) => <option key={s} value={s}>{s}</option>)}</select><span className="mt-1.5 block text-muted">{loading ? "Counting your questions" : `${count} ${count === 1 ? "question" : "questions"}. Ones you've missed before come up as the hard ones.`}</span></label>
       )}
-      <ul className="grid gap-6 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {(Object.keys(GAMES) as GameId[]).map((id) => (
           <li key={id}>
             <Link href={`/arcade/${id}`} className="card lift block overflow-hidden">

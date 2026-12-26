@@ -63,7 +63,7 @@ export default function CardsPanel({ book, getDoc, pageNumber, onGo, wide }: Pro
         )}
       </div>
       <p role={error ? "alert" : undefined} className={cn("mt-2 text-sm", error ? "text-danger" : "text-muted")}>{error ?? cards.length ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}.` : "No cards yet. Questions you miss in a quiz are saved here too."}</p>
-      <ul className={cn("mt-5 grid items-start gap-5", wide && "md:grid-cols-2")}>
+      <ul className={cn("mt-5 grid grid-cols-1 items-start gap-5", wide && "md:grid-cols-2")}>
         {cards.map((c) => <Card key={c.id} card={c} onDelete={() => drop(c)} onGo={onGo} />)}
       </ul>
     </div>

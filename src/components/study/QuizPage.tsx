@@ -47,12 +47,12 @@ function QuizFor({ book, open, upload }: { book: Book; open: boolean; upload: bo
   const playing = shown && !shown.submitted;
   return (
     <Page wide title="Test your understanding" intro={playing ? `From ${shown.range ? `${pageSpan(shown.range)} of ` : ""}${book.title}` : "Quizzes from your books, or from your own question papers."} action={<BookPicker book={book} path="/quiz" />}>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
         <div className="min-w-0">
           {playing && q.play ? <Player play={q.play} onClose={close} onGo={goToPage} />
             : shown?.submitted ? <div className="card p-5 sm:p-8"><QuizResults quiz={shown} note={bookResultNote(shown)} onClose={close} onGo={goToPage}><BookQuizNext q={q} onPlay={onPlay} /></QuizResults></div>
             : (
-              <div className="grid items-start gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
                 <section className="card p-5 sm:p-7">
                   <h2 className="mb-4 text-lg font-semibold">From your book</h2>
                   {q.ready ? <QuizStart q={q} onPlay={onPlay} /> : <p className="text-muted">Opening your last quiz</p>}

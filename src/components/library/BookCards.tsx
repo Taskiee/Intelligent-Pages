@@ -45,17 +45,17 @@ export function BookCard({ book }: { book: Book }) {
   const favorite = isFavorite(book.id);
   const round = "flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900/85 text-white hover:bg-neutral-900";
   return (
-    <li className="card lift relative p-3.5 focus-within:z-10">
+    <li className="card lift relative min-w-0 p-2.5 focus-within:z-10 sm:p-3.5">
       <Link href={`/book/${book.id}`} className="block rounded-md">
         <Cover book={book} wide className="aspect-[16/10] w-full rounded-md" />
-        <h3 title={book.title} className="mt-3.5 truncate font-semibold">{book.title}</h3>
+        <h3 title={book.title} className="mt-3 line-clamp-2 min-h-[2.75em] break-words text-[15px] font-semibold leading-snug sm:text-base">{book.title}</h3>
         <p className="mt-1.5 text-sm text-muted">{FORMAT_LABELS[book.format] ?? "PDF"}, {pages(book.page_count)}</p>
-        <p className="mt-1 text-sm text-muted">Opened {ago(openedAt(book))}</p>
+        <p className="mt-1 truncate pr-9 text-sm text-muted">Opened {ago(openedAt(book))}</p>
       </Link>
-      <button onClick={() => toggleFavorite(book.id)} aria-pressed={favorite} aria-label={favorite ? `Remove ${book.title} from favorites` : `Add ${book.title} to favorites`} className={cn(round, "absolute right-5 top-5")}>
+      <button onClick={() => toggleFavorite(book.id)} aria-pressed={favorite} aria-label={favorite ? `Remove ${book.title} from favorites` : `Add ${book.title} to favorites`} className={cn(round, "absolute right-4 top-4 sm:right-5 sm:top-5")}>
         <Heart size={18} fill={favorite ? "currentColor" : "none"} />
       </button>
-      <div className="absolute bottom-4 right-3">
+      <div className="absolute bottom-2 right-1.5 sm:bottom-3 sm:right-2.5">
         <Menu label={`More for ${book.title}`} icon={<Ellipsis size={18} />} panelClass="bottom-11">
           {(close) => (
             <>
@@ -99,5 +99,5 @@ function ShareBook({ book, onClose }: { book: Book; onClose: () => void }) {
 }
 
 export function BookGrid({ books }: { books: Book[] }) {
-  return <ul className="grid gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{books.map((b) => <BookCard key={b.id} book={b} />)}</ul>;
+  return <ul className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-5 lg:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">{books.map((b) => <BookCard key={b.id} book={b} />)}</ul>;
 }

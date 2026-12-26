@@ -73,7 +73,7 @@ export default function UploadDialog({ first, onClose, onContinue }: Props) {
       {checked?.format === "pdf" && (
         <fieldset className="mt-5">
           <legend className="text-sm font-medium">How to read the text</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(["ebook", "standard", "gemini"] as const).map((id) => {
               const { name: label, hint } = METHODS[id];
               return (

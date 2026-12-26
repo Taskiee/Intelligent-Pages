@@ -12,8 +12,8 @@ export default function Cover({ book, className, wide }: { book: Book; className
     return <img src={book.thumbnail_url} alt="" className={cn("border border-line bg-white object-cover object-top", className)} />;
   const cloth = CLOTH[[...book.title].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % CLOTH.length];
   return (
-    <div aria-hidden className={cn("flex flex-col justify-between overflow-hidden text-white", wide ? "p-4" : "p-3", className)} style={{ background: cloth }}>
-      <span className={cn("break-words font-serif font-semibold leading-snug", wide ? "line-clamp-3 pr-10 text-lg" : "line-clamp-5 text-sm")}>{book.title}</span>
+    <div aria-hidden className={cn("flex flex-col justify-between overflow-hidden text-white", wide ? "p-3 sm:p-4" : "p-3", className)} style={{ background: cloth }}>
+      <span className={cn("break-words font-serif font-semibold leading-snug", wide ? "line-clamp-2 pr-9 text-sm sm:line-clamp-3 sm:pr-10 sm:text-lg" : "line-clamp-5 text-sm")}>{book.title}</span>
       <span className="text-xs text-white/75">{FORMAT_LABELS[book.format] ?? "PDF"}</span>
     </div>
   );

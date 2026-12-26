@@ -37,7 +37,7 @@ export default function CollectionsPage({ id }: { id?: string }) {
 }
 
 export function CollectionGrid({ collections }: { collections: Collection[] }) {
-  return <ul className="grid gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{collections.map((c) => <CollectionCard key={c.id} collection={c} />)}</ul>;
+  return <ul className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{collections.map((c) => <CollectionCard key={c.id} collection={c} />)}</ul>;
 }
 
 function CollectionCard({ collection }: { collection: Collection }) {
