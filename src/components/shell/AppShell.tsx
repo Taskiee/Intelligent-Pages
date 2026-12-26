@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Gamepad2, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, MonitorPlay, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChevronLeft, CircleHelp, Clock, Ellipsis, Folder, Gamepad2, Heart, Layers, LayoutTemplate, Library, LogOut, Menu as MenuIcon, NotebookPen, PenLine, Settings, Share2, Signature, X, MonitorPlay, type LucideIcon } from "lucide-react";
 import Menu, { MenuItem } from "@/components/ui/Menu";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { ProgressChip } from "@/components/progress/ProgressPage";
@@ -11,6 +11,8 @@ import { useLook } from "@/hooks/useLook";
 import { useReview } from "@/hooks/useReview";
 import { forgetOffline } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
+import Logo from "@/components/ui/Logo";
+import { NAME } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import Backdrop from "./Backdrop";
 import Bell from "./Bell";
@@ -54,7 +56,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const sketching = pathname.startsWith("/sketch");
   const items = sketching ? SKETCH : READING;
-  const title = items.find((i) => i.href === pathname)?.label ?? (pathname === "/progress" ? "Your progress" : null) ?? "Voice Book Reader";
+  const title = items.find((i) => i.href === pathname)?.label ?? (pathname === "/progress" ? "Your progress" : null) ?? NAME;
   const home = pathname === "/library";
 
   async function signOut() {
@@ -67,7 +69,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const nav = (
     <div className="flex h-full flex-col px-3 pb-4 pt-5">
       <div className="flex items-center justify-between pl-3">
-        <Link href="/library" className="flex items-center gap-3 rounded font-semibold"><BookOpen size={20} />Voice Book Reader</Link>
+        <Link href="/library" className="rounded"><Logo /></Link>
         <button className="btn btn-quiet btn-icon md:hidden" onClick={() => setDrawer(false)} aria-label="Close menu"><X size={19} /></button>
       </div>
       <nav aria-label="Main" className="-mx-1 mt-6 min-h-0 flex-1 space-y-1 overflow-y-auto p-1">

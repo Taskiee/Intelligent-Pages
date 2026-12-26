@@ -1,5 +1,6 @@
 "use client";
 
+import { NAME, TAGLINE } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -48,10 +49,16 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-2 md:grid-rows-1">
+      {/* The brand's own colours, the same in light and dark. */}
+      <div className="flex items-center justify-center bg-[#1ba3bb] py-10 md:py-0">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon-owld-mark.svg" alt="" width={211} height={248} className="h-32 w-auto md:h-[min(46vh,360px)]" />
+      </div>
+      <div className="flex justify-center px-5 py-10 md:items-center">
       <div className="w-full max-w-sm">
-        <h1 className="font-serif text-3xl font-semibold">Voice Book Reader</h1>
-        <p className="mt-2 text-muted">Listen to your books, follow along on the original page, and study as you go.</p>
+        <h1 className="text-5xl font-bold tracking-tight">{NAME}</h1>
+        <p className="mt-3 text-muted">{TAGLINE}</p>
 
         <button onClick={handleGoogleSignIn} className="btn mt-8 min-h-11 w-full">Continue with Google</button>
         <p className="my-4 text-center text-sm text-muted">or get a sign-in link by email</p>
@@ -67,6 +74,7 @@ export default function LoginPage() {
             {status === "error" && <p role="alert" className="text-sm text-danger">{errorMsg}</p>}
           </form>
         )}
+      </div>
       </div>
     </main>
   );

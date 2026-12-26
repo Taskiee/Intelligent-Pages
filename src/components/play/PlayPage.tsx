@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen } from "lucide-react";
+import Logo from "@/components/ui/Logo";
 import { ModePicker, QuizForward, QuizLeft, QuizOptions, QuizResults, QuizTrack } from "@/components/study/QuizParts";
 import { playQuiz, quizScore, type QuizMode, type SavedQuiz } from "@/hooks/useQuiz";
 import { celebrate } from "@/lib/celebrate";
@@ -38,7 +38,7 @@ export default function PlayPage() {
   });
   return (
     <div className="min-h-dvh">
-      <header className="flex h-16 items-center gap-3 border-b border-line px-5 font-semibold"><BookOpen size={20} />Voice Book Reader</header>
+      <header className="flex h-16 items-center border-b border-line px-5"><Logo /></header>
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         {problem ? <div role="alert" className="card p-6"><h1 className="text-xl font-semibold">{problem}</h1><button className="btn mt-4" onClick={() => setAttempt((n) => n + 1)}>Try again</button></div>
           : !file ? <p className="text-muted">Opening the quiz</p>

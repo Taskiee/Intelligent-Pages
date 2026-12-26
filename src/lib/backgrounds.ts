@@ -15,7 +15,7 @@ export const BACKGROUNDS: Background[] = [
   { id: "squares", name: "Graph paper", css: { backgroundColor: "rgb(var(--canvas))", backgroundImage: "linear-gradient(rgb(var(--run) / .5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--run) / .5) 1px, transparent 1px)", backgroundSize: "28px 28px" } },
   { id: "ruled", name: "Notebook", css: { backgroundColor: "rgb(var(--canvas))", backgroundImage: "linear-gradient(90deg, transparent 63px, rgb(var(--danger) / .8) 63px, rgb(var(--danger) / .8) 65px, transparent 65px), linear-gradient(rgb(var(--run) / .55) 1px, transparent 1px)", backgroundSize: "100% 100%, 100% 34px" } },
 ];
-export const ACCENTS = [["plain", "Black and white"], ["blue", "Blue"], ["violet", "Violet"], ["green", "Green"], ["orange", "Orange"], ["pink", "Pink"]] as const;
+export const ACCENTS = [["plain", "Teal"], ["mono", "Black and white"], ["blue", "Blue"], ["violet", "Violet"], ["green", "Green"], ["orange", "Orange"], ["pink", "Pink"]] as const;
 
 /** Shrinks a photo to screen size, so it saves to the account and loads at once. */
 export async function shrinkPhoto(file: File): Promise<string> {

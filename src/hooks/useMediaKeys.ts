@@ -1,5 +1,6 @@
 "use client";
 
+import { NAME } from "@/lib/brand";
 import { useEffect, useRef } from "react";
 
 type Controls = { play: () => void; pause: () => void; skip: (seconds: number) => void; previous: () => void; next: () => void };
@@ -33,7 +34,7 @@ export function useMediaKeys(on: boolean, playing: boolean, title: string, detai
   }, [on]);
   useEffect(() => {
     if (!navigator.mediaSession || !on) return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: detail, album: "Voice Book Reader", artwork: [{ src: cover ?? "/icon-512.png", ...(cover ? {} : { sizes: "512x512", type: "image/png" }) }] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: detail, album: NAME, artwork: [{ src: cover ?? "/icon-owld-512.png", ...(cover ? {} : { sizes: "512x512", type: "image/png" }) }] });
   }, [on, title, detail, cover]);
   useEffect(() => {
     if (navigator.mediaSession && on) navigator.mediaSession.playbackState = playing ? "playing" : "paused";

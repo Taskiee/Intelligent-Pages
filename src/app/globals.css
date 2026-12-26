@@ -6,7 +6,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Black, white and grey, so the page and the words stand out. The one colour
+/* Black, white and grey, so the page and the words stand out, with teal for buttons. The colour
    that matters is the highlighter: it means "this is being read aloud". */
 :root {
   color-scheme: light;
@@ -16,7 +16,7 @@
   --line: 224 224 224;
   --ink: 10 10 10;
   --muted: 102 102 102;
-  --accent: 23 23 23;
+  --accent: 14 124 143;
   --on-accent: 250 250 250;
   --mark: 255 205 60;
   --danger: 185 28 28;
@@ -31,7 +31,7 @@
   --line: 46 46 46;
   --ink: 250 250 250;
   --muted: 163 163 163;
-  --accent: 232 232 232;
+  --accent: 52 184 208;
   --on-accent: 23 23 23;
   --mark: 250 196 40;
   --danger: 252 129 129;
@@ -40,13 +40,16 @@
 }
 
 /* Button colours. Each is checked to be readable on its theme. */
-[data-accent="plain"] { --accent: 23 23 23; --on-accent: 250 250 250; }
+/* "plain" is the default, so it carries the brand's teal. */
+[data-accent="plain"] { --accent: 14 124 143; --on-accent: 255 255 255; }
+[data-accent="mono"] { --accent: 23 23 23; --on-accent: 250 250 250; }
 [data-accent="blue"] { --accent: 29 78 216; --on-accent: 255 255 255; }
 [data-accent="violet"] { --accent: 109 40 217; --on-accent: 255 255 255; }
 [data-accent="green"] { --accent: 4 120 87; --on-accent: 255 255 255; }
 [data-accent="orange"] { --accent: 180 70 10; --on-accent: 255 255 255; }
 [data-accent="pink"] { --accent: 190 24 93; --on-accent: 255 255 255; }
-.dark[data-accent="plain"], .dark [data-accent="plain"] { --accent: 232 232 232; --on-accent: 23 23 23; }
+.dark[data-accent="plain"], .dark [data-accent="plain"] { --accent: 52 184 208; --on-accent: 0 19 30; }
+.dark[data-accent="mono"], .dark [data-accent="mono"] { --accent: 232 232 232; --on-accent: 23 23 23; }
 .dark[data-accent="blue"], .dark [data-accent="blue"] { --accent: 122 170 255; --on-accent: 12 20 40; }
 .dark[data-accent="violet"], .dark [data-accent="violet"] { --accent: 184 160 255; --on-accent: 26 14 50; }
 .dark[data-accent="green"], .dark [data-accent="green"] { --accent: 82 218 158; --on-accent: 6 34 24; }
