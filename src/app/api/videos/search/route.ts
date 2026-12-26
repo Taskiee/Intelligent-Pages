@@ -14,7 +14,8 @@ export async function GET(req: Request) {
   if (!user) return fail("Your session has ended. Sign in again.", "signed_out", 401);
   const q = (new URL(req.url).searchParams.get("q") ?? "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 120);
   if (!q) return fail("Type something to search for.", "bad_request", 400);
-  const key = process.env.YOUTUBE_API_KEY;
+  // Trimmed, because a pasted key often brings a space or line break. The second name is how the live site has it.
+  const key = (process.env.YOUTUBE_API_KEY || process.env.YouTube_Data_API_V3)?.trim();
   if (!key) return fail("YouTube search isn't set up yet.", "not_configured", 501);
   const ask = async <T>(path: string, params: Record<string, string>) => {
     const res = await fetch(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { "X-goog-api-key": key }, next: { revalidate: KEEP }, signal: AbortSignal.timeout(9000) });
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
   } catch (err) {
     const why = err instanceof Error ? err.message : "";
     if (why === "quota") return fail("Today's free YouTube searches are used up. They come back early in the afternoon, India time.", "quota", 429);
-    if (why === "key") return fail("YouTube didn't accept the app's key. Check YOUTUBE_API_KEY, and that YouTube Data API v3 is turned on for it.", "key", 502);
+    if (why === "key") return fail("YouTube didn't accept the app's key. Check the key in Vercel, and that YouTube Data API v3 is turned on for it.", "key", 502);
     return fail("YouTube didn't answer. Try again in a moment.", "down", 502);
   }
 }
