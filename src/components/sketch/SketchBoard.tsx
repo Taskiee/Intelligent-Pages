@@ -28,6 +28,11 @@ type Tool = "selection" | "hand" | "freedraw" | "text" | "image" | "rectangle" |
 const COLORS = [["Black", "#1e1e1e"], ["Grey", "#868e96"], ["Red", "#e03131"], ["Orange", "#e8590c"], ["Yellow", "#f08c00"], ["Green", "#2f9e44"], ["Blue", "#1971c2"], ["Purple", "#6741d9"]];
 const FILLS = [["No fill", "transparent"], ["Grey", "#ececec"], ["Rose", "#f8dbe2"], ["Orange", "#ffe3cc"], ["Yellow", "#fff3c4"], ["Green", "#d3efdf"], ["Blue", "#dbe7f1"], ["Purple", "#e5dbff"]];
 
+/** Pen thicknesses: what the board draws with, and the size of the circle that stands for it. */
+const PENS = [["Extra thin", 0.5, 5], ["Thin", 1, 9], ["Medium", 2, 14], ["Thick", 4, 20], ["Extra thick", 8, 28]] as const;
+const PEN_KEY = "vbr:pen-width";
+const isPen = (width: number) => PENS.some((p) => p[1] === width);
+
 /** Excalidraw does the drawing, pen and touch input. The toolbar around it is ours. */
 export default function SketchBoard({ boardId, insert, seed, pen, onClose, onSaved }: Props) {
   const { theme } = useTheme();
@@ -37,6 +42,12 @@ export default function SketchBoard({ boardId, insert, seed, pen, onClose, onSav
   const [tool, setTool] = useState<Tool>("selection");
   const [selected, setSelected] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const [penWidth, setPenWidth] = useState(2);
+  /** Thickness of the handwriting that's selected. Null when none is, 0 when it's mixed. */
+  const [inkWidth, setInkWidth] = useState<number | null>(null);
+  /** The width for shapes, kept while the pen has its own. Null when the pen isn't in use. */
+  const shapeWidth = useRef<number | null>(null);
+  const given = useRef(0);
   const [state, setState] = useState<"saved" | "saving">("saved");
   const [stylePanel, setStylePanel] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -79,6 +90,43 @@ export default function SketchBoard({ boardId, insert, seed, pen, onClose, onSav
   useEffect(() => {
     if (api) api.updateScene({ appState: { penMode: !!pen, penDetected: !!pen } });
   }, [api, pen]);
+
+  useEffect(() => {
+    try {
+      const kept = Number(localStorage.getItem(PEN_KEY));
+      if (isPen(kept)) setPenWidth(kept);
+    } catch {
+      // Storage is off, so the pen starts at medium.
+    }
+  }, []);
+  // The library has one width for everything. The pen borrows it, so a thick pen doesn't mean thick boxes.
+  useEffect(() => {
+    if (!api) return;
+    if (tool === "freedraw") {
+      shapeWidth.current ??= api.getAppState().currentItemStrokeWidth;
+      given.current = penWidth;
+      api.updateScene({ appState: { currentItemStrokeWidth: penWidth } });
+    } else if (shapeWidth.current !== null) {
+      api.updateScene({ appState: { currentItemStrokeWidth: shapeWidth.current } });
+      shapeWidth.current = null;
+    }
+  }, [api, tool, penWidth]);
+  /** Sets the pen, or changes the handwriting that's selected. */
+  function choosePen(width: number) {
+    if (tool === "freedraw") {
+      setPenWidth(width);
+      try {
+        localStorage.setItem(PEN_KEY, String(width));
+      } catch {}
+      return;
+    }
+    if (!api) return;
+    const { selectedElementIds } = api.getAppState();
+    api.updateScene({
+      elements: api.getSceneElements().map((e) => (selectedElementIds[e.id] && e.type === "freedraw" ? { ...e, strokeWidth: width, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) } : e)),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  }
 
   function add(skeleton: Skeleton) {
     if (!api || !skeleton.length) return;
@@ -204,6 +252,11 @@ export default function SketchBoard({ boardId, insert, seed, pen, onClose, onSav
             setTool(appState.activeTool.type as Tool);
             setSelected(Object.keys(appState.selectedElementIds).length);
             setZoom(appState.zoom.value);
+            // Changed under More styles instead, so the circles follow.
+            const width = appState.currentItemStrokeWidth;
+            if (shapeWidth.current !== null && appState.activeTool.type === "freedraw" && width !== given.current && isPen(width)) setPenWidth(width);
+            const ink = elements.filter((e) => e.type === "freedraw" && !e.isDeleted && appState.selectedElementIds[e.id]).map((e) => e.strokeWidth);
+            setInkWidth(!ink.length ? null : ink.every((w) => w === ink[0]) ? ink[0] : 0);
             if (timer.current) clearTimeout(timer.current);
             const save = () => {
               pending.current = null;
@@ -222,6 +275,14 @@ export default function SketchBoard({ boardId, insert, seed, pen, onClose, onSav
           }}
           onPointerUpdate={({ button: b }) => b === "down" && setState("saving")}
         />
+        {(tool === "freedraw" || inkWidth !== null) && (
+          <div role="group" aria-label="Pen thickness" className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel p-1 shadow-lg">
+            {PENS.map(([name, width, dot]) => {
+              const on = (tool === "freedraw" ? penWidth : inkWidth) === width;
+              return <button key={name} type="button" aria-label={name} title={name} aria-pressed={on} onClick={() => choosePen(width)} className={cn("flex size-11 touch-manipulation items-center justify-center rounded-full", on ? "bg-accent" : "hover:bg-raised")}><span className={cn("rounded-full", on ? "bg-on-accent" : "bg-ink")} style={{ width: dot, height: dot }} /></button>;
+            })}
+          </div>
+        )}
         <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-lg border border-line bg-panel shadow-lg">
           <button type="button" className="btn btn-quiet btn-icon" aria-label="Zoom out" onClick={() => zoomBy(-0.1)}><Minus size={16} /></button>
           <span className="w-12 text-center text-sm tabular-nums">{Math.round(zoom * 100)}%</span>
