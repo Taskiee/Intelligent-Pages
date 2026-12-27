@@ -7,6 +7,7 @@ import type { BookDocument } from "@/lib/document/book";
 import type { OutlineItem } from "@/lib/document/model";
 import { searchPages, type PageText } from "@/lib/document/search";
 import { cn } from "@/lib/utils";
+import HighlightsTab from "./HighlightsTab";
 import PageThumbs from "./PageThumbs";
 
 export type SideTab = "contents" | "search" | "bookmarks" | "highlights" | "notes";
@@ -61,14 +62,7 @@ export default function SidePanel({ doc, outline, pageNumber, marks, tab, onTab,
             </ul>
           </>
         )}
-        {tab === "highlights" && (
-          <>
-            {!marks.highlights.length && <Empty>Select a passage in the text and choose Highlight. It stays marked on the page and is listed here.</Empty>}
-            <ul className="space-y-1">
-              {marks.highlights.map((h) => <Row key={h.id} page={h.page} here={h.page === pageNumber} onOpen={() => onGo(h.page, h.text)} onDelete={() => marks.removeHighlight(h.id)} what="highlight"><span className="line-clamp-4 border-l-2 border-mark pl-2.5">{h.text}</span></Row>)}
-            </ul>
-          </>
-        )}
+        {tab === "highlights" && <HighlightsTab marks={marks} row={(h, children) => <Row key={h.id} page={h.page} here={h.page === pageNumber} onOpen={() => onGo(h.page, h.text)} onDelete={() => marks.removeHighlight(h.id)} what="highlight">{children}</Row>} />}
         {tab === "notes" && <NotesPreview html={notesHtml} onOpen={onNotes} />}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findQuote, overlaps } from "@/lib/document/marks";
+import { FIRST_KEY, cleanKey, colorOf, findQuote, overlaps } from "@/lib/document/marks";
 import { cleanText, passagesFor, searchPages } from "@/lib/document/search";
 import { damagedHindi, detectLang, sentenceLang } from "@/lib/narration/language";
 import { pageUtterances } from "@/lib/narration/text";
@@ -45,6 +45,16 @@ describe("highlights", () => {
     expect(second.start).toBeGreaterThan(10);
     expect(findQuote(text, "nothing here")).toBeNull();
     expect(overlaps({ id: "1", page: 2, text: "banks lend more", before: "", at: "" }, 2, "lend more")).toBe(true);
+  });
+});
+
+describe("highlight colours", () => {
+  const h = { id: "1", page: 1, text: "a", before: "", at: "" };
+  it("keeps old highlights yellow and ignores unknown colours", () => {
+    expect([colorOf(h), colorOf({ ...h, color: "blue" }), colorOf({ ...h, color: "pink" as never })]).toEqual(["yellow", "blue", "yellow"]);
+  });
+  it("tidies names and never leaves one empty", () => {
+    expect(cleanKey({ ...FIRST_KEY, red: "  Ask   in class ", blue: " ", green: "x".repeat(40) })).toEqual({ ...FIRST_KEY, red: "Ask in class", blue: "Blue", green: "x".repeat(24) });
   });
 });
 

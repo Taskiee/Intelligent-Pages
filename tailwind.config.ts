@@ -19,6 +19,7 @@ const config: Config = {
         accent: token("accent"),
         "on-accent": token("on-accent"),
         mark: token("mark"),
+        read: token("read"),
         danger: token("danger"),
         good: token("good"),
         run: token("run"),

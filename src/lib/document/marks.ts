@@ -1,6 +1,16 @@
 /** Highlights are saved as words, not positions, so they survive switching between Standard, Ebook and Gemini text. */
 export type Bookmark = { page: number; label: string; at: string };
-export type Highlight = { id: string; page: number; text: string; /** The words just before it, to tell repeats apart. */ before: string; at: string };
+export type Highlight = { id: string; page: number; text: string; /** The words just before it, to tell repeats apart. */ before: string; at: string; /** Missing on highlights made before there were colours, which are yellow. */ color?: MarkColor };
+
+export const MARK_COLORS = ["yellow", "red", "green", "blue", "purple"] as const;
+export type MarkColor = (typeof MARK_COLORS)[number];
+/** What each colour means. */
+export type MarkKey = Record<MarkColor, string>;
+export const FIRST_KEY: MarkKey = { yellow: "Important", red: "Revise", green: "Definition", blue: "Numbers", purple: "Example" };
+export const colorOf = (h: Highlight): MarkColor => (h.color && MARK_COLORS.includes(h.color) ? h.color : "yellow");
+/** Tidies typed names. One left empty goes back to its colour's name. */
+export const cleanKey = (key: Partial<MarkKey>): MarkKey =>
+  Object.fromEntries(MARK_COLORS.map((c) => [c, (key[c] ?? "").replace(/\s+/g, " ").trim().slice(0, 24) || c[0].toUpperCase() + c.slice(1)])) as MarkKey;
 
 const bare = (s: string) => s.normalize("NFC").replace(/[\s\u00ad-]+/gu, "").toLowerCase();
 

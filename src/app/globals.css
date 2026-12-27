@@ -7,7 +7,7 @@
 @tailwind utilities;
 
 /* Black, white and grey, so the page and the words stand out, with teal for buttons. The colour
-   that matters is the highlighter: it means "this is being read aloud". */
+   that marks the sentence being read aloud is teal too. */
 :root {
   color-scheme: light;
   --canvas: 250 250 250;
@@ -19,6 +19,13 @@
   --accent: 14 124 143;
   --on-accent: 250 250 250;
   --mark: 255 205 60;
+  /* The sentence being read aloud. Not a highlighter colour, so the two can't be confused. */
+  --read: 27 163 187;
+  --hl-yellow: 255 205 60;
+  --hl-red: 255 120 120;
+  --hl-green: 90 205 130;
+  --hl-blue: 95 165 255;
+  --hl-purple: 190 140 255;
   --danger: 185 28 28;
   --good: 4 120 87;
   --run: 29 78 216;
@@ -126,15 +133,15 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   }
 }
 
-/* What is being read aloud: a highlighter stroke on the words, and a bar in the margin. */
+/* What is being read aloud: a teal tint and underline on the words, and a bar in the margin. */
 .reading {
-  background: linear-gradient(rgb(var(--mark) / 0.42), rgb(var(--mark) / 0.42)) no-repeat 0 60% / 100% 82%;
+  background: linear-gradient(rgb(var(--read)), rgb(var(--read))) no-repeat 0 96% / 100% 2px, linear-gradient(rgb(var(--read) / 0.3), rgb(var(--read) / 0.3)) no-repeat 0 60% / 100% 82%;
   border-radius: 2px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 .reading-bar {
-  box-shadow: -3px 0 0 0 rgb(var(--mark));
+  box-shadow: -3px 0 0 0 rgb(var(--read));
 }
 
 /* Original pages stay on white paper in both themes, as printed. */
@@ -189,7 +196,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 
 /* Passages the reader highlighted, and words found by searching. */
-::highlight(marked) { background-color: rgb(var(--mark) / 0.3); }
+::highlight(marked-yellow) { background-color: rgb(var(--hl-yellow) / 0.36); }
+::highlight(marked-red) { background-color: rgb(var(--hl-red) / 0.36); }
+::highlight(marked-green) { background-color: rgb(var(--hl-green) / 0.36); }
+::highlight(marked-blue) { background-color: rgb(var(--hl-blue) / 0.36); }
+::highlight(marked-purple) { background-color: rgb(var(--hl-purple) / 0.36); }
 ::highlight(found) { background-color: rgb(var(--mark) / 0.85); color: #16212b; }
 
 @media (prefers-reduced-motion: reduce) {

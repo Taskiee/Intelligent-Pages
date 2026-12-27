@@ -38,7 +38,7 @@ export default function OriginalPanel({ doc, pageNumber, page, activeId, focusId
                 key={e.id}
                 data-box={e.id}
                 onClick={() => onListen(e.id)}
-                className={cn("mb-[0.8em] cursor-pointer", (e.id === activeId || focusIds.includes(e.id)) && "reading-bar bg-mark/20")}
+                className={cn("mb-[0.8em] cursor-pointer", (e.id === activeId || focusIds.includes(e.id)) && "reading-bar bg-read/20")}
                 // Sanitized when the file was read (lib/document/flow.ts).
                 dangerouslySetInnerHTML={{ __html: e.html ?? "" }}
               />
@@ -119,7 +119,7 @@ function PdfPage({ doc, pageNumber, page, zoom, activeId, focusIds, onListen }: 
               title="Listen from here"
               className={cn(
                 "absolute cursor-pointer rounded-sm transition-colors",
-                on ? "reading-bar bg-mark/25 mix-blend-multiply" : focus ? "outline outline-[3px] outline-offset-4 outline-mark" : "hover:bg-accent/10"
+                on ? "reading-bar bg-read/25 mix-blend-multiply" : focus ? "outline outline-[3px] outline-offset-4 outline-read" : "hover:bg-accent/10"
               )}
               style={{ left: `${e.bbox[0] * 100}%`, top: `${e.bbox[1] * 100}%`, width: `${(e.bbox[2] - e.bbox[0]) * 100}%`, height: `${(e.bbox[3] - e.bbox[1]) * 100}%` }}
             />

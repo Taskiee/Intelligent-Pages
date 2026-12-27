@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AArrowDown, AArrowUp, Highlighter, Lightbulb, NotebookPen, Shapes, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AArrowDown, AArrowUp, Volume2 } from "lucide-react";
 import type { BookDocument } from "@/lib/document/book";
 import { METHODS, type DocElement, type ExtractionMethod } from "@/lib/document/model";
 import { pageUtterances, type Utterance } from "@/lib/narration/text";
 import type { Improving, PageState } from "@/hooks/useBook";
 import { useFollow } from "@/hooks/useFollow";
 import type { Marks } from "@/hooks/useMarks";
-import { usePaint, wordsBefore } from "@/hooks/usePaint";
-import { overlaps } from "@/lib/document/marks";
+import { paintedAt, usePaint, wordsBefore } from "@/hooks/usePaint";
+import { MARK_COLORS, colorOf, overlaps, type Highlight, type MarkColor } from "@/lib/document/marks";
 import type { Lang } from "@/lib/narration/language";
 import { TEXT_SIZES, readPrefs, savePrefs } from "@/lib/narration/prefs";
 import { cn } from "@/lib/utils";
 import FigureCrop from "./FigureCrop";
 import ImproveStatus from "./ImproveStatus";
+import MarkMenu, { type MenuSpot } from "./MarkMenu";
 
 type Props = {
   doc: BookDocument;
@@ -62,7 +63,6 @@ export default function TextPanel(props: Props) {
   const here = useMemo(() => marks.highlights.filter((h) => h.page === pageNumber), [marks.highlights, pageNumber]);
   // The sentence being read is drawn differently, which can replace the text on the page.
   const redraw = `${page?.elements.length}:${active?.key}:${byElement.size}:${page?.source}`;
-  usePaint(article, "marked", here, redraw + (page ? "" : "-"));
   const pointed = useMemo(() => (find?.page === pageNumber && page ? [{ text: find.text }] : []), [find, pageNumber, page]);
   usePaint(article, "found", pointed, redraw);
   useEffect(() => {
@@ -84,36 +84,59 @@ export default function TextPanel(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [better]);
 
-  const [selection, setSelection] = useState<{ text: string; before: string; x: number; y: number } | null>(null);
+  /** The passage the menu is about: just selected, or a highlight that was tapped. */
+  type Passage = { text: string; before: string; from: HTMLElement | null; spot: MenuSpot; id?: string };
+  const [selection, setSelection] = useState<Passage | null>(null);
+  const [tapped, setTapped] = useState<Passage | null>(null);
+  const spotFor = useCallback((r: DOMRect): MenuSpot => {
+    const box = scroller.current!;
+    const b = box.getBoundingClientRect();
+    const half = Math.min(168, b.width / 2 - 4);
+    const above = b.bottom - r.bottom < 190 && r.top - b.top > 190;
+    return { x: Math.min(Math.max(r.left + r.width / 2 - b.left, half + 4), b.width - half - 4), y: (above ? r.top - 8 : r.bottom + 8) - b.top + box.scrollTop, above };
+  }, [scroller]);
   useEffect(() => {
     const read = () => {
       const s = window.getSelection();
       const box = scroller.current;
       const text = s?.toString().trim() ?? "";
       if (!s || !box || !text || !s.anchorNode || !box.contains(s.anchorNode)) return setSelection(null);
-      const r = s.getRangeAt(0).getBoundingClientRect();
-      const b = box.getBoundingClientRect();
-      setSelection({ text, before: article.current ? wordsBefore(article.current, s.getRangeAt(0)) : "", x: Math.min(Math.max(r.left + r.width / 2 - b.left, 170), Math.max(170, b.width - 170)), y: r.bottom - b.top + box.scrollTop + 8 });
+      const range = s.getRangeAt(0);
+      setTapped(null);
+      setSelection({ text, before: article.current ? wordsBefore(article.current, range) : "", from: speechAt(range), spot: spotFor(range.getBoundingClientRect()) });
     };
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
-  }, [scroller]);
-  const act = (fn: (t: string) => void) => () => {
-    if (selection) fn(selection.text);
-    window.getSelection()?.removeAllRanges();
-  };
+  }, [scroller, spotFor]);
+  useEffect(() => setTapped(null), [pageNumber, method, size]);
+  useEffect(() => {
+    if (!tapped) return;
+    const away = (e: Event) => (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest?.("[data-menu]")) && setTapped(null);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", away);
+    return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", away));
+  }, [tapped]);
 
-  const already = selection ? here.find((h) => overlaps(h, pageNumber, selection.text) && h.text.length >= selection.text.length) : undefined;
-  const mark = () => {
-    if (already) marks.removeHighlight(already.id);
-    else if (selection) marks.highlight(pageNumber, selection.text, selection.before);
+  const passage = selection ?? tapped;
+  const already = passage && here.find((h) => (passage.id ? h.id === passage.id : overlaps(h, pageNumber, passage.text) && h.text.length >= passage.text.length));
+  const done = (fn: () => void) => () => {
+    fn();
     window.getSelection()?.removeAllRanges();
+    setTapped(null);
   };
+  const paint = (color: MarkColor) => done(() => {
+    if (already) marks.recolor(already.id, color);
+    else if (passage) marks.highlight(pageNumber, passage.text, passage.before, color);
+  })();
+  const listen = (el: HTMLElement) => onListen(el.dataset.el!, Number(el.dataset.start));
 
   function onClick(e: React.MouseEvent) {
     if (window.getSelection()?.toString().trim()) return;
+    const hit = paintedAt(LAYERS, e.clientX, e.clientY);
+    const mark = hit && here.find((h) => h.id === hit.id);
+    if (hit && mark) return setTapped({ id: mark.id, text: mark.text, before: mark.before, from: speechAt(hit.range), spot: spotFor(hit.range.getBoundingClientRect()) });
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-start]");
-    if (el) onListen(el.dataset.el!, Number(el.dataset.start));
+    if (el) listen(el);
   }
 
   const nothing = page && !page.elements.some((e) => e.type !== "furniture");
@@ -173,23 +196,25 @@ export default function TextPanel(props: Props) {
             <ElementView key={e.id} e={e} doc={doc} pageNumber={pageNumber} parts={byElement.get(e.id) ?? []} active={active?.elementId === e.id ? active : null} focused={!!active?.focusIds.includes(e.id)} onListen={onListen} />
           ))}
         </div>
-        {selection && !capturing && (
-          <div onMouseDown={(e) => e.preventDefault()} className="absolute z-20 flex -translate-x-1/2 rounded-md border border-line bg-raised font-sans shadow-lg" style={{ left: selection.x, top: selection.y }}>
-            <button className="btn btn-quiet" onClick={mark}><Highlighter size={16} /> {already ? "Unmark" : "Highlight"}</button>
-            <button className="btn btn-quiet" onClick={act(onCapture)}><NotebookPen size={16} /> Note</button>
-            <button className="btn btn-quiet" onClick={act(onExplain)}><Lightbulb size={16} /> Explain</button>
-            {onSketch && <button className="btn btn-quiet" onClick={act(onSketch)}><Shapes size={16} /> Sketch</button>}
-          </div>
-        )}
-        {selection && capturing && (
-          <div onMouseDown={(e) => e.preventDefault()} className="absolute z-20 flex -translate-x-1/2 gap-1.5" style={{ left: selection.x, top: selection.y }}>
-            <button className="btn bg-raised font-sans shadow-lg" onClick={mark}><Highlighter size={16} /> {already ? "Unmark" : "Highlight"}</button>
-            <button className="btn btn-primary font-sans shadow-lg" onClick={act(onCapture)}><NotebookPen size={16} /> Add to notes</button>
-          </div>
+        {MARK_COLORS.map((c) => <Painted key={c} box={article} color={c} highlights={here} redraw={redraw + (page ? "" : "-")} />)}
+        {passage && (
+          <MarkMenu spot={passage.spot} names={marks.names} color={already ? colorOf(already) : null} noting={capturing} onColor={paint} onRemove={done(() => already && marks.removeHighlight(already.id))}
+            onListen={passage.from ? done(() => listen(passage.from!)) : undefined} onNote={done(() => onCapture(passage.text))} onExplain={done(() => onExplain(passage.text))} onSketch={onSketch && done(() => onSketch(passage.text))} />
         )}
       </div>
     </section>
   );
+}
+
+const LAYERS = MARK_COLORS.map((c) => `marked-${c}`);
+/** The first spoken sentence in a passage. */
+const speechAt = (r: Range) => (r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement)?.closest<HTMLElement>("[data-start]") ?? null;
+
+/** One colour's highlights on this page. */
+function Painted({ box, color, highlights, redraw }: { box: React.RefObject<HTMLDivElement>; color: MarkColor; highlights: Highlight[]; redraw: string }) {
+  const own = useMemo(() => highlights.filter((h) => colorOf(h) === color), [highlights, color]);
+  usePaint(box, `marked-${color}`, own, redraw);
+  return null;
 }
 
 type ElementProps = { e: DocElement; doc: BookDocument; pageNumber: number; parts: Utterance[]; active: Utterance | null; focused: boolean; onListen: Props["onListen"] };
@@ -198,7 +223,7 @@ function ElementView({ e, doc, pageNumber, parts, active, focused, onListen }: E
   if (e.type === "furniture") return null;
   const body = renderBody(e, doc, pageNumber, parts, active);
   return (
-    <div className={cn("group relative mb-4 -ml-3 rounded-sm pl-3", active && "reading-bar", focused && "outline outline-2 outline-offset-4 outline-mark", e.uncertain && "decoration-muted decoration-dotted underline underline-offset-4")}>
+    <div className={cn("group relative mb-4 -ml-3 rounded-sm pl-3", active && "reading-bar", focused && "outline outline-2 outline-offset-4 outline-read", e.uncertain && "decoration-muted decoration-dotted underline underline-offset-4")}>
       {parts.length > 0 && (
         <button onClick={(ev) => (ev.stopPropagation(), onListen(e.id, 0))} aria-label={`Listen from here: ${e.text.slice(0, 60)}`} title="Listen from here" className="absolute -left-4 top-1 hidden rounded p-0.5 text-muted opacity-0 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 sm:block">
           <Volume2 size={15} />

@@ -3,8 +3,11 @@
 import { useEffect } from "react";
 import { findQuote } from "@/lib/document/marks";
 
-type Quote = { text: string; before?: string };
+type Quote = { id?: string; text: string; before?: string };
 type Registry = Map<string, unknown>;
+
+/** Which highlight a painted range belongs to, so a tap can find it. */
+const owners = new WeakMap<Range, string>();
 
 /**
  * Colours passages with the browser's own highlighter, which leaves the text
@@ -22,13 +25,27 @@ export function usePaint(box: React.RefObject<HTMLElement | null>, name: string,
       const { text, nodes } = textOf(root);
       const ranges = quotes.flatMap((q) => {
         const at = findQuote(text, q.text, q.before);
-        return at ? [rangeAt(nodes, at.start, at.end)] : [];
+        if (!at) return [];
+        const range = rangeAt(nodes, at.start, at.end);
+        if (q.id) owners.set(range, q.id);
+        return [range];
       });
       if (ranges.length) registry.set(name, new Paint(...ranges));
     };
     draw();
     return () => void registry.delete(name);
   }, [box, name, quotes, redraw]);
+}
+
+/** The highlight under a point on the screen, with the place of the line that was tapped. */
+export function paintedAt(names: string[], x: number, y: number): { id: string; range: Range } | null {
+  const registry = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
+  for (const name of names)
+    for (const range of Array.from(registry?.get(name) ?? [])) {
+      const id = owners.get(range);
+      if (id && Array.from(range.getClientRects()).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return { id, range };
+    }
+  return null;
 }
 
 type Piece = { node: Text; from: number };
