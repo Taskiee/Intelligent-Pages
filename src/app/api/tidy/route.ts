@@ -17,7 +17,7 @@ Never summarize, reword, modernize, translate, add or remove anything. Never cha
 const FORMAT = `Return one JSON object: {"pages": [{"page": number, "changes": [{"lines": [line numbers], "type": string, "level": number for headings, "text": string only when words are corrected}]}]}. A page with nothing to change has "changes": [].`;
 
 export async function POST(req: Request) {
-  const { bookId, pages } = await req.json().catch(() => ({}));
+  const { bookId, pages, spare } = await req.json().catch(() => ({}));
   const list = (Array.isArray(pages) ? pages : []).slice(0, TIDY_BATCH.pages).flatMap((p: { page?: unknown; lines?: unknown }) => (Number.isInteger(p?.page) && typeof p.lines === "string" ? [{ page: p.page as number, lines: p.lines.slice(0, TIDY_BATCH.chars * 2) }] : []));
   if (!list.length) return NextResponse.json({ error: "pages are required", code: "bad_request" }, { status: 400 });
   if (list.reduce((n, p) => n + p.lines.length, 0) > TIDY_BATCH.chars * 2) return NextResponse.json({ error: "Too much text at once.", code: "bad_request" }, { status: 400 });
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   if ("response" in guard) return guard.response;
   try {
     const { value, provider } = await generate(
-      { system: SYSTEM, json: true, maxTokens: 8000, turns: [{ role: "user", content: `${list.map((p) => p.lines).join("\n\n")}\n\n${FORMAT}` }] },
+      { system: SYSTEM, json: true, maxTokens: 8000, ...(spare === true ? { first: "groq" as const } : {}), turns: [{ role: "user", content: `${list.map((p) => p.lines).join("\n\n")}\n\n${FORMAT}` }] },
       (text) => cleanTidy(parseJson(text), list.map((p) => p.page))
     );
     return NextResponse.json({ pages: value, provider: providerLabel(provider) });

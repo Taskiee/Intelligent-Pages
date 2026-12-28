@@ -5,7 +5,7 @@ import { AArrowDown, AArrowUp, Volume2 } from "lucide-react";
 import type { BookDocument } from "@/lib/document/book";
 import { METHODS, type DocElement, type ExtractionMethod } from "@/lib/document/model";
 import { pageUtterances, type Utterance } from "@/lib/narration/text";
-import type { Improving, PageState } from "@/hooks/useBook";
+import type { Improving, PageState, useRedo } from "@/hooks/useBook";
 import { useFollow } from "@/hooks/useFollow";
 import type { Marks } from "@/hooks/useMarks";
 import { paintedAt, usePaint, wordsBefore } from "@/hooks/usePaint";
@@ -15,6 +15,7 @@ import { TEXT_SIZES, readPrefs, savePrefs } from "@/lib/narration/prefs";
 import { cn } from "@/lib/utils";
 import FigureCrop from "./FigureCrop";
 import ImproveStatus from "./ImproveStatus";
+import RedoPrompt, { RedoStatus } from "./RedoPrompt";
 import MarkMenu, { type MenuSpot } from "./MarkMenu";
 
 type Props = {
@@ -23,6 +24,7 @@ type Props = {
   state: PageState & { retry: () => void; adopt: () => void };
   method: ExtractionMethod;
   improving: Improving;
+  redoing: ReturnType<typeof useRedo>;
   onMethod: (m: ExtractionMethod) => void;
   current: Utterance | null;
   speaking: boolean;
@@ -40,7 +42,7 @@ type Props = {
 };
 
 export default function TextPanel(props: Props) {
-  const { doc, pageNumber, state, method, improving, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy, lang, marks, find } = props;
+  const { doc, pageNumber, state, method, improving, redoing, onMethod, current, speaking, onListen, capturing, onCapture, onExplain, onSketch, roomy, lang, marks, find } = props;
   const { page, progress, error, retry, better, adopt } = state;
   const active = current?.page === pageNumber ? current : null;
   const scroller = useFollow<HTMLDivElement>(active ? `[data-key="${active.key}"]` : null, speaking);
@@ -79,10 +81,27 @@ export default function TextPanel(props: Props) {
   // Swap in the improved version only when it can't disturb anyone: nothing playing, nothing selected, still at the top.
   const listening = !!active;
   useEffect(() => {
-    if (better && !listening && (scroller.current?.scrollTop ?? 0) < 40 && !window.getSelection()?.toString().trim()) adopt();
+    // A page the reader asked to redo is what they're waiting for, wherever they are on it.
+    if (better?.redone && !listening) adopt();
+    else if (better && !listening && (scroller.current?.scrollTop ?? 0) < 40 && !window.getSelection()?.toString().trim()) adopt();
     // Decided once, when it arrives. After that it's the reader's choice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [better]);
+
+  // Asks about redoing only when someone switches to Gemini and the page was read before.
+  const arriving = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const choose = (m: ExtractionMethod) => {
+    arriving.current = m === "gemini" && method !== "gemini";
+    onMethod(m);
+  };
+  useEffect(() => setAsking(false), [pageNumber, method]);
+  const isGemini = method === "gemini" && page?.version === "gemini";
+  useEffect(() => {
+    if (method !== "gemini" || !page || !arriving.current) return;
+    arriving.current = false;
+    setAsking(isGemini);
+  }, [method, page, isGemini]);
 
   /** The passage the menu is about: just selected, or a highlight that was tapped. */
   type Passage = { text: string; before: string; from: HTMLElement | null; spot: MenuSpot; id?: string };
@@ -147,7 +166,7 @@ export default function TextPanel(props: Props) {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-1.5 text-sm">
           {doc.pdf && <div role="group" aria-label="Text version" className="flex shrink-0 rounded-md border border-line p-0.5">
             {(["standard", "ebook", "gemini"] as const).map((m) => (
-              <button key={m} aria-pressed={method === m} onClick={() => onMethod(m)} title={METHODS[m].hint} className={cn("rounded px-2.5 py-1 font-medium transition-colors", method === m ? "bg-accent text-on-accent" : "text-muted hover:text-ink")}>
+              <button key={m} aria-pressed={method === m} onClick={() => choose(m)} title={METHODS[m].hint} className={cn("rounded px-2.5 py-1 font-medium transition-colors", method === m ? "bg-accent text-on-accent" : "text-muted hover:text-ink")}>
                 {METHODS[m].name}
               </button>
             ))}
@@ -157,9 +176,10 @@ export default function TextPanel(props: Props) {
             <button className="btn btn-quiet btn-icon min-h-8" onClick={() => resize(1)} disabled={size === TEXT_SIZES.length - 1} aria-label="Larger text" title="Larger text"><AArrowUp size={18} /></button>
           </div>
           <div className="ml-auto min-w-0 text-right text-muted">
-            {better ? <button className="link" onClick={adopt}>Show the improved page</button> : <ImproveStatus improving={improving} pageNumber={pageNumber} />}
+            {better ? <button className="link" onClick={adopt}>Show the improved page</button> : <RedoStatus redoing={redoing} pageNumber={pageNumber} ready={isGemini && !listening}><ImproveStatus improving={improving} pageNumber={pageNumber} version={page?.version} /></RedoStatus>}
           </div>
         </div>
+      {asking && isGemini && !listening && redoing.redo?.page !== pageNumber && <RedoPrompt page={pageNumber} onNo={() => setAsking(false)} onYes={() => (setAsking(false), void redoing.start(pageNumber))} />}
       <div ref={scroller} onClick={onClick} className="relative min-h-0 flex-1 overflow-auto [container-type:inline-size]">
         <div ref={article} lang={lang} style={{ fontSize: TEXT_SIZES[size] + (roomy ? 1 : 0) }} className={cn("py-6 font-serif leading-[1.7]", roomy ? "px-[clamp(1.25rem,5cqw,5rem)]" : "mx-auto max-w-[42em] px-6")}>
           {progress && (
@@ -178,7 +198,7 @@ export default function TextPanel(props: Props) {
               <button onClick={retry} className="btn mt-2">Try again</button>
             </div>
           )}
-          {method === "gemini" && page?.elements[0]?.by && <p className="mb-5 font-sans text-sm text-muted">{page.elements[0].by} read this page because Gemini was busy. Check it against the original.</p>}
+          {method === "gemini" && page?.elements[0]?.by && <p className="mb-5 font-sans text-sm text-muted">{page.elements[0].by} read this page, because Gemini couldn&apos;t. Check it against the original.</p>}
           {page?.source === "ocr" && method !== "gemini" && !nothing && (page.confidence ?? 100) < 75 && (
             <div className="note mb-5 font-sans">
               <p>This scan is hard to read, so expect mistakes. Gemini AI usually does better.</p>

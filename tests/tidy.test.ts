@@ -67,6 +67,14 @@ describe("working through a book", () => {
     expect(w.getSnapshot()).toMatchObject({ total: 60, read: 60, problem: null });
     w.stop();
   });
+  it("passes over a page Gemini refuses, without making the others wait", async () => {
+    const { w, calls } = setup(6, (b) => (b[0] === 3 ? "blocked" : null), "gemini");
+    w.start(1);
+    await until(() => w.getSnapshot().ready === 5);
+    expect(w.getSnapshot()).toMatchObject({ total: 5, refused: [3], problem: null });
+    expect(calls.filter((c) => c[0] === 3)).toHaveLength(1);
+    w.stop();
+  });
   it("stays ten pages ahead in a long book, and follows you", async () => {
     const { w, calls } = setup(400);
     w.start(1);

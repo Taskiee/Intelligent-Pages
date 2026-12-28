@@ -14,7 +14,7 @@ import TasksPanel from "@/components/study/TasksPanel";
 import TimersPanel from "@/components/study/TimersPanel";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { toast } from "@/components/ui/Toasts";
-import { useBook, useImprover, usePage } from "@/hooks/useBook";
+import { useBook, useImprover, usePage, useRedo } from "@/hooks/useBook";
 import { useBookLang } from "@/hooks/useBookLang";
 import { useMarks } from "@/hooks/useMarks";
 import { useMediaKeys } from "@/hooks/useMediaKeys";
@@ -52,6 +52,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
   const pageState = usePage(chosen && language.ready ? doc : null, pageNumber, method, language.chosen ?? "");
   useEffect(() => setSeen(pageState.page), [pageState.page]);
   const narration = useNarration(doc, pageState.page, method, language.lang, setPageNumber);
+  const redoing = useRedo(doc);
   const improving = useImprover(language.ready ? doc : null, chosen, pageNumber, narration.status === "playing", language.chosen ?? "");
   const marks = useMarks(book.id);
   const notes = useNotes(book.id, book.user_id);
@@ -183,7 +184,7 @@ export default function ReaderShell({ book, startPage, startFocus }: { book: Boo
 
   const text = doc && (
     <TextPanel
-      doc={doc} pageNumber={pageNumber} state={pageState} method={method} improving={improving} onMethod={chooseMethod} lang={language.lang} marks={marks} find={find} current={current} speaking={speaking}
+      doc={doc} pageNumber={pageNumber} state={pageState} method={method} improving={improving} redoing={redoing} onMethod={chooseMethod} lang={language.lang} marks={marks} find={find} current={current} speaking={speaking}
       onListen={narration.playAt} capturing={focus ? tool === "notes" && !sketch : notesOpen} onCapture={capture} onExplain={askExplain} roomy={focus}
       onSketch={focus ? (t) => (setSketch(true), setSketchInsert({ text: t, id: Date.now() })) : undefined}
     />

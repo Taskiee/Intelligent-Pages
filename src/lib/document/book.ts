@@ -19,6 +19,10 @@ export type LoadedPage = DocPage & {
   confidence?: number;
   /** The page's own text, shown while AI works on a better version. */
   improving?: boolean;
+  /** Which version this is. Missing means the page's own text. */
+  version?: ExtractionMethod;
+  /** The reader asked for it again. */
+  redone?: boolean;
   /** The page has no text of its own and OCR found none. */
   empty?: boolean;
 };
@@ -122,17 +126,31 @@ export class BookDocument implements ImproverSource {
   /** The best version available now. AI's version arrives later, through `onImproved`. */
   private async best(n: number, method: AiMethod, onProgress?: (p: PageProgress) => void): Promise<LoadedPage> {
     const key = `${method}:${n}`;
-    const ready = async () => this.held.get(key) ?? (await this.savedVersion(n, method));
+    const ready = async () => this.held.get(key) ?? (await this.latest(n, method));
     onProgress?.({ stage: "reading", fraction: 0 });
     const now = await ready();
-    if (now) return now;
+    if (now) return this.hold(key, now);
     const own = await this.page(n, "standard", onProgress);
     // Reading a scan takes a while, and AI may have finished first.
     const meanwhile = await ready();
-    if (meanwhile) return meanwhile;
-    const page = { ...own, improving: !!this.pdf };
-    this.held.set(key, page);
+    if (meanwhile) return this.hold(key, meanwhile);
+    return this.hold(key, { ...own, version: "standard", improving: !!this.pdf });
+  }
+  /** A version that may still be bettered stays put once shown. */
+  private hold(key: string, page: LoadedPage) {
+    if (page.improving) this.held.set(key, page);
     return page;
+  }
+  /** The best finished version for a method: Gemini's, or the Ebook one while Gemini's isn't there. */
+  async latest(n: number, method: AiMethod): Promise<LoadedPage | null> {
+    const own = await this.savedVersion(n, method);
+    if (own) return { ...own, version: method };
+    const ebook = method === "gemini" ? await this.savedVersion(n, "ebook") : null;
+    return ebook && { ...ebook, version: "ebook", improving: true };
+  }
+  /** On coming back to a method, every page starts from its best version again. */
+  release(method: ExtractionMethod) {
+    Array.from(this.held.keys()).filter((k) => k.startsWith(`${method}:`)).forEach((k) => this.held.delete(k));
   }
 
   /** Lets a page change from its own text to AI's version. */
@@ -253,7 +271,7 @@ export class BookDocument implements ImproverSource {
   }
 
   /** Gets AI's version of these pages, saves it and tells whoever is showing them. */
-  async improve(pages: number[], method: AiMethod): Promise<void> {
+  async improve(pages: number[], method: AiMethod, spare = false): Promise<void> {
     const id = (n: number) => `${this.book.id}:${method}:${n}`;
     // Another open copy may be on some of these already.
     await Promise.all(Array.from(new Set(pages.map((n) => asking.get(id(n))).filter(Boolean))).map((job) => job!.catch(() => {})));
@@ -265,28 +283,62 @@ export class BookDocument implements ImproverSource {
       else missing.push(n);
     }
     if (!missing.length) return;
-    const job = method === "gemini" ? this.readPictures(missing) : this.tidyText(missing);
+    const job = method === "gemini" ? this.readPictures(missing) : this.tidyText(missing, spare);
     missing.forEach((n) => asking.set(id(n), job));
     await job.finally(() => missing.forEach((n) => asking.delete(id(n))));
   }
-  private tell(method: AiMethod, page: LoadedPage) {
+  private tell(method: AiMethod, page: LoadedPage, redone = false) {
     this.improved.set(`${method}:${page.pageNumber}`, Promise.resolve(page));
-    this.listeners.forEach((l) => l(method, page));
+    this.listeners.forEach((l) => l(method, { ...page, version: method, ...(redone ? { redone } : {}) }));
   }
 
   private async readPictures(pages: number[]) {
     for (const n of pages) {
-      const { pageToJpeg } = await import("./pdf");
-      const { elements } = await ask<{ elements: DocElement[] }>("/api/extract-page", { bookId: this.book.id, pageNumber: n, image: await pageToJpeg(this.pdf!, n) }, "AI is busy right now.");
-      this.store(n, "gemini", "gemini", elements);
-      this.tell("gemini", { pageNumber: n, elements, source: "gemini", empty: !elements.length });
+      try {
+        await this.readPicture(n, false);
+      } catch (err) {
+        if ((err as PageError).code === "blocked") this.rememberBlocked(n, true);
+        throw err;
+      }
+    }
+  }
+  private async readPicture(n: number, redo: boolean) {
+    const { pageToJpeg } = await import("./pdf");
+    const { elements } = await ask<{ elements: DocElement[] }>("/api/extract-page", { bookId: this.book.id, pageNumber: n, image: await pageToJpeg(this.pdf!, n), ...(redo ? { redo } : {}) }, "Gemini is busy right now.");
+    // An empty answer never replaces a page that has words.
+    if (redo && !elements.length) throw new PageError("Gemini found nothing on this page.", "blocked");
+    this.store(n, "gemini", "gemini", elements);
+    this.rememberBlocked(n, false);
+    this.tell("gemini", { pageNumber: n, elements, source: "gemini", empty: !elements.length }, redo);
+  }
+  /** Has Gemini read one page again. The saved version stays until the new one arrives. */
+  redo(n: number) {
+    return this.readPicture(n, true);
+  }
+
+  /** Pages Gemini won't copy, remembered on this device so they aren't asked for on every visit. */
+  blocked(): number[] {
+    try {
+      const list = JSON.parse(localStorage.getItem(`gemini-refused:${this.book.id}`) ?? "[]");
+      return Array.isArray(list) ? list.filter(Number.isInteger) : [];
+    } catch {
+      return [];
+    }
+  }
+  private rememberBlocked(n: number, on: boolean) {
+    const now = this.blocked();
+    if (now.includes(n) === on) return;
+    try {
+      localStorage.setItem(`gemini-refused:${this.book.id}`, JSON.stringify(on ? [...now, n] : now.filter((x) => x !== n)));
+    } catch {
+      // Storage is off, so it's asked again next time.
     }
   }
 
-  private async tidyText(pages: number[]) {
+  private async tidyText(pages: number[], spare: boolean) {
     const own = await Promise.all(pages.map((n) => this.page(n, "standard")));
     const asked = own.map((p) => ({ page: p.pageNumber, scanned: p.source === "ocr", elements: p.elements }));
-    const { pages: changes } = await ask<{ pages: Record<number, TidyBlock[]> }>("/api/tidy", { bookId: this.book.id, pages: asked.map((p) => ({ page: p.page, lines: tidyLines(p) })) }, "AI is busy right now.");
+    const { pages: changes } = await ask<{ pages: Record<number, TidyBlock[]> }>("/api/tidy", { bookId: this.book.id, pages: asked.map((p) => ({ page: p.page, lines: tidyLines(p) })), ...(spare ? { spare } : {}) }, "AI is busy right now.");
     const done = own.map((p, i): LoadedPage => ({ ...p, elements: applyTidy(asked[i], changes[p.pageNumber] ?? []) }));
     const { error } = await this.supabase.from("study_state").upsert(
       done.map((p) => ({ user_id: this.book.user_id, scope: this.book.id, key: `ebook:${p.pageNumber}`, book_id: this.book.id, value: { pageNumber: p.pageNumber, source: p.source, elements: p.elements, ...(p.source === "ocr" && p.elements.find((e) => e.lang) ? { lang: p.elements.find((e) => e.lang)!.lang } : {}) } as never, updated_at: new Date().toISOString() })),

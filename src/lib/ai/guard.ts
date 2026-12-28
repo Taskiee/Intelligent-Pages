@@ -24,7 +24,7 @@ export async function guardAi(kind: "chat" | "quiz" | "extract", bookId: unknown
 }
 
 export function aiFailure(err: unknown) {
-  if (err instanceof AiError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.code === "limit" ? 429 : err.code === "not_configured" ? 501 : 502 });
+  if (err instanceof AiError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.code === "limit" ? 429 : err.code === "not_configured" ? 501 : err.code === "blocked" ? 422 : 502 });
   console.error("[ai]", err);
   return NextResponse.json({ error: "Something went wrong. Try again.", code: "failed" }, { status: 500 });
 }

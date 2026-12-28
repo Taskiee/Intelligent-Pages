@@ -26,6 +26,8 @@ export type ImproverSource = {
   /** Reads a page's own text. Returns its length. */
   readStandard(n: number): Promise<number>;
   improve(pages: number[], method: AiMethod): Promise<void>;
+  /** Pages AI has refused before. */
+  blocked?(): number[];
 };
 export type ImproverStatus = {
   method: AiMethod;
@@ -35,6 +37,8 @@ export type ImproverStatus = {
   /** Pages whose own text is ready. */
   read: number;
   working: number[];
+  /** Pages AI won't do. They aren't counted in `total`. */
+  refused: number[];
   /** AI is unavailable. It's asked again at `retryAt`, or not today when that's null. */
   problem: { message: string; retryAt: number | null } | null;
 };
@@ -51,6 +55,7 @@ export class Improver {
   private done = new Set<number>();
   private read = new Map<number, number>();
   private working = new Set<number>();
+  private refused = new Set<number>();
   private tries = new Map<number, number>();
   private failures = 0;
   private problem: ImproverStatus["problem"] = null;
@@ -66,6 +71,7 @@ export class Improver {
     this.focus = focus;
     void (async () => {
       this.done = await this.book.finished(this.method).catch(() => new Set<number>());
+      if (this.method === "gemini") this.book.blocked?.().forEach((n) => this.done.has(n) || this.refused.add(n));
       this.changed();
       await this.pause(SETTLE_MS);
       void this.readAll();
@@ -111,10 +117,11 @@ export class Improver {
     return pageCount <= WHOLE_BOOK && ahead >= AHEAD ? [...onward, ...all.slice(0, this.focus - 1)] : onward.slice(0, ahead + 1);
   }
   private status(): ImproverStatus {
-    const range = this.range();
+    const all = this.range();
+    const range = all.filter((n) => !this.refused.has(n));
     return {
       method: this.method, total: range.length, ready: range.filter((n) => this.done.has(n)).length, read: range.filter((n) => this.read.has(n) || this.done.has(n)).length,
-      working: Array.from(this.working).sort((a, b) => a - b), problem: this.problem,
+      refused: all.filter((n) => this.refused.has(n)), working: Array.from(this.working).sort((a, b) => a - b), problem: this.problem,
     };
   }
   private changed() {
@@ -174,9 +181,15 @@ export class Improver {
         this.problem = null;
       } catch (err) {
         if (this.stopped) return;
+        const code = (err as PageError).code;
+        if (code === "blocked") {
+          // Asking again won't help, and the other pages needn't wait.
+          batch.forEach((n) => (this.refused.add(n), this.working.delete(n)));
+          this.changed();
+          continue;
+        }
         // One stubborn page shouldn't hold up the rest, so it goes to the back.
         batch.forEach((n) => this.tries.set(n, (this.tries.get(n) ?? 0) + 1));
-        const code = (err as PageError).code;
         const forGood = code === "daily_limit" || code === "signed_out" || code === "not_configured" || code === "migration";
         const wait = RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)];
         this.problem = { message: (err as Error).message, retryAt: forGood ? null : this.now() + wait };
@@ -189,7 +202,7 @@ export class Improver {
 
   /** The nearest unfinished pages. Null when there are none, empty when they needed no AI. */
   private async nextBatch(): Promise<number[] | null> {
-    const waiting = this.range().filter((n) => !this.done.has(n) && !this.working.has(n));
+    const waiting = this.range().filter((n) => !this.done.has(n) && !this.working.has(n) && !this.refused.has(n));
     // An outage fails every page once or twice, so only repeated failures lose their place.
     const late = (n: number) => ((this.tries.get(n) ?? 0) < 3 ? 0 : this.tries.get(n)!);
     waiting.sort((a, b) => late(a) - late(b));

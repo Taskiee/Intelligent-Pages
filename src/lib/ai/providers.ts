@@ -18,11 +18,17 @@ export type AiRequest = {
   video?: string;
   /** Only this part of it, in seconds. */
   clip?: { from: number; to: number };
+  /** Asked first, to spare another one's free allowance. */
+  first?: ProviderName;
+  /** Nobody else may answer. */
+  only?: ProviderName;
+  /** For work in bulk: starts with the light model, which has a far larger free allowance. */
+  light?: boolean;
 };
 type Attempt = { provider: ProviderName; model: string };
 
 export class AiError extends Error {
-  constructor(message: string, readonly code: "not_configured" | "limit" | "failed") {
+  constructor(message: string, readonly code: "not_configured" | "limit" | "failed" | "blocked") {
     super(message);
   }
 }
@@ -50,24 +56,42 @@ function list(value: string | undefined, fallback: string[]) {
 
 export const providerLabel = (p: ProviderName) => LABEL[p];
 
-function attempts(needsImage: boolean, geminiOnly: boolean): Attempt[] {
-  const order = list(process.env.AI_PROVIDER_ORDER, ["gemini", "groq", "xai"]) as ProviderName[];
+/** Models that said they're out of allowance or overloaded, and until when to leave them alone. */
+const resting = new Map<string, { until: number; quota: boolean }>();
+/** How long to leave a model alone after an error, in ms. */
+export function restFor(message: string): number {
+  if (/^HTTP 503/.test(message)) return 10_000;
+  if (!/^HTTP 429/.test(message)) return 0;
+  if (/per ?day/i.test(message)) return 3_600_000;
+  const wait = /"retryDelay":\s*"([\d.]+)s"|(?:try again|retry) in ([\d.]+)s/i.exec(message);
+  return Math.min(120_000, Math.max(5_000, Number(wait?.[1] ?? wait?.[2] ?? 30) * 1000));
+}
+
+function attempts(req: AiRequest): Attempt[] {
+  const only = req.video ? "gemini" : req.only;
+  const usual = list(process.env.AI_PROVIDER_ORDER, ["gemini", "groq", "xai"]) as ProviderName[];
+  const order = req.first ? [req.first, ...usual.filter((p) => p !== req.first)] : usual;
+  const lightFirst = (models: string[]) => (req.light ? [...models].sort((a, b) => Number(/lite/.test(b)) - Number(/lite/.test(a))) : models);
   return order
-    .filter((p) => p in LABEL && KEY[p] && (!geminiOnly || p === "gemini"))
-    .flatMap((provider) => (needsImage ? PICTURE_MODELS : MODELS)[provider].map((model) => ({ provider, model })));
+    .filter((p) => p in LABEL && KEY[p] && (!only || p === only))
+    .flatMap((provider) => lightFirst((req.image ? PICTURE_MODELS : MODELS)[provider]).map((model) => ({ provider, model })));
 }
 
 /** `check` can reject a badly formed answer, which moves on to the next model. */
 export async function generate<T = string>(req: AiRequest, check?: (text: string) => T): Promise<{ value: T; provider: ProviderName }> {
-  const queue = attempts(!!req.image, !!req.video);
-  if (!queue.length)
+  const all = attempts(req);
+  if (!all.length)
     throw new AiError(
       req.video ? "Gemini isn't set up. Add GEMINI_API_KEY to get quizzes on videos." : req.image ? "Gemini isn't set up. Add GEMINI_API_KEY to use Gemini AI extraction." : "No AI service is set up. Add GEMINI_API_KEY or GROQ_API_KEY (both have free tiers).",
       "not_configured"
     );
-  const deadline = Date.now() + (req.video ? 165_000 : 52_000);
+  const queue = all.filter((a) => (resting.get(a.model)?.until ?? 0) <= Date.now());
+  /** Someone is out of allowance, rather than just overloaded. */
+  let quota = all.some((a) => !queue.includes(a) && resting.get(a.model)!.quota);
+  const deadline = Date.now() + (req.video ? 165_000 : req.image ? 100_000 : 52_000);
   let limited = 0;
   let tried = 0;
+  let refused = 0;
   const run = async (attempt: Attempt, signal: AbortSignal): Promise<{ value: T; provider: ProviderName }> => {
     tried++;
     try {
@@ -77,19 +101,30 @@ export async function generate<T = string>(req: AiRequest, check?: (text: string
       return { value: check ? check(text) : (text as T), provider: attempt.provider };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (/^HTTP 429/.test(message)) limited++;
+      const rest = restFor(message);
+      if (rest) {
+        limited++;
+        const out = /^HTTP 429/.test(message);
+        quota ||= out;
+        resting.set(attempt.model, { until: Date.now() + rest, quota: out });
+      }
+      // Gemini stops when a page matches a published book. Asking again gives the same answer.
+      if (/stopped early: (RECITATION|SAFETY|PROHIBITED_CONTENT|BLOCKLIST)/.test(message)) refused++;
       if (!signal.aborted) console.error(`[ai] ${attempt.provider}/${attempt.model}: ${message.slice(0, 400)}`);
       throw err;
     }
   };
-  const answer = await firstAnswer(queue, run, () => deadline - Date.now() > 3000, req.video ? VIDEO_SLOW_MS : SLOW_MS);
+  const answer = await firstAnswer(queue, run, () => deadline - Date.now() > 3000, req.video ? VIDEO_SLOW_MS : req.image ? PICTURE_SLOW_MS : SLOW_MS);
   if (answer) return answer;
-  if (tried && limited === tried) throw new AiError("The free AI limit has been reached for now. Wait a minute and try again.", "limit");
+  if (refused && !limited && queue.length === all.length) throw new AiError("Gemini won't copy this page, because it matches a published book.", "blocked");
+  if (limited === tried && quota) throw new AiError("The free AI limit has been reached for now. Wait a minute and try again.", "limit");
   throw new AiError("The AI service didn't give a usable answer. Try again.", "failed");
 }
 
 /** A model this slow gets company: the next one starts too, and the first good answer wins. */
 const SLOW_MS = 12_000;
+/** A full page takes a while to write out, and every extra model asked uses up free requests. */
+const PICTURE_SLOW_MS = 30_000;
 /** Videos are slow by nature, and each try uses up free minutes of video. */
 const VIDEO_SLOW_MS = 100_000;
 
@@ -174,10 +209,12 @@ async function callGemini(model: string, req: AiRequest, timeout: number, signal
 /** Groq and xAI both accept the OpenAI chat format. */
 async function callOpenAiStyle({ provider, model }: Attempt, req: AiRequest, timeout: number, signal: AbortSignal): Promise<string> {
   const base = provider === "groq" ? process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai" : process.env.XAI_BASE_URL ?? "https://api.x.ai";
+  // Groq refuses to answer in JSON unless the word is in the request.
+  const system = req.json && !/json/i.test(req.system + req.turns.map((t) => t.content).join(" ")) ? `${req.system}\n\nAnswer with one JSON object.` : req.system;
   const data = await post(`${base}/v1/chat/completions`, { Authorization: `Bearer ${KEY[provider]}` }, {
     model,
     messages: [
-      { role: "system", content: req.system },
+      { role: "system", content: system },
       ...req.turns.map((t, i) => (req.image && i === req.turns.length - 1 ? { role: t.role, content: [{ type: "text", text: t.content }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${req.image}` } }] } : t)),
     ],
     // Groq's free tier counts the reserved output against 8,000 tokens a minute.
