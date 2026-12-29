@@ -57,6 +57,13 @@ describe("working through a book", () => {
     while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
     expect(test()).toBe(true);
   };
+  it("asks for each Gemini page once, though two go side by side", async () => {
+    const { w, calls } = setup(9, () => null, "gemini");
+    w.start(1);
+    await until(() => w.getSnapshot().ready === 9);
+    w.stop();
+    expect(calls.flat().sort()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]);
+  });
   it("covers a 60 page book in about 12 requests, starting at your page", async () => {
     const { w, calls } = setup(60);
     w.start(11);

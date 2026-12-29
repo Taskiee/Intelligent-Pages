@@ -9,6 +9,7 @@ import type { BookFormat, DocElement, DocPage, ExtractionMethod, OutlineItem } f
 import type { Lang } from "@/lib/narration/language";
 import { keepBook, keepText, keptBook, keptText } from "@/lib/offline";
 import { pageToText } from "./model";
+import { asked, unsaved } from "./pending";
 import { cleanText, type PageText } from "./search";
 import { applyTidy, isTextual, tidyLines, type TidyBlock } from "./tidy";
 
@@ -234,13 +235,21 @@ export class BookDocument implements ImproverSource {
     return job;
   }
 
+  /** A page AI finished here that the account doesn't have yet. */
+  private async waiting(n: number, method: AiMethod): Promise<DocPage | null> {
+    return unsaved.has(this.book.id, `${method}:${n}`) ? keptText<DocPage>(`${this.book.id}/${method}/${n}`) : null;
+  }
   private async saved(n: number, method: "standard" | "gemini"): Promise<LoadedPage | null> {
+    const own = method === "gemini" ? await this.waiting(n, method) : null;
+    if (own?.elements.length) return { pageNumber: n, elements: own.elements, source: own.source };
     const { data, error } = await this.supabase.from("page_text").select("elements, source").eq("book_id", this.book.id).eq("page_number", n).eq("method", method).maybeSingle();
     const row = await this.orKept(n, method, data, error);
     // Native text is re-read from the file: it is instant, and picks up reader improvements.
     return row?.elements?.length && row.source !== "native" && this.rightLang(row.elements, row.source) ? { pageNumber: n, elements: row.elements, source: row.source } : null;
   }
   private async savedEbook(n: number): Promise<LoadedPage | null> {
+    const own = await this.waiting(n, "ebook");
+    if (own?.elements.length && this.rightLang(own.elements, own.source)) return { pageNumber: n, elements: own.elements, source: own.source };
     const { data, error } = await this.supabase.from("study_state").select("value").eq("scope", this.book.id).eq("key", `ebook:${n}`).maybeSingle();
     const page = await this.orKept(n, "ebook", data?.value as unknown as DocPage | null, error);
     return page?.elements?.length && this.rightLang(page.elements, page.source) ? { pageNumber: n, elements: page.elements, source: page.source } : null;
@@ -257,6 +266,17 @@ export class BookDocument implements ImproverSource {
   // ── For the background worker ──────────────────────────────────────────────
 
   async finished(method: AiMethod): Promise<Set<number>> {
+    const done = await this.inAccount(method);
+    // Pages kept here count too, and are sent again now.
+    for (const id of unsaved.list(this.book.id)) {
+      const [m, n] = [id.split(":")[0], Number(id.split(":")[1])];
+      if (m === method && (await this.savedVersion(n, method))) done.add(n);
+    }
+    void this.sendUnsaved();
+    if (method === "gemini") asked.tidy(this.book.id, (id) => done.has(Number(id.split(":")[1])));
+    return done;
+  }
+  private async inAccount(method: AiMethod): Promise<Set<number>> {
     if (method === "gemini") {
       const { data } = await this.supabase.from("page_text").select("page_number").eq("book_id", this.book.id).eq("method", "gemini");
       return new Set((data ?? []).map((r) => r.page_number));
@@ -273,19 +293,46 @@ export class BookDocument implements ImproverSource {
   /** Gets AI's version of these pages, saves it and tells whoever is showing them. */
   async improve(pages: number[], method: AiMethod, spare = false): Promise<void> {
     const id = (n: number) => `${this.book.id}:${method}:${n}`;
-    // Another open copy may be on some of these already.
-    await Promise.all(Array.from(new Set(pages.map((n) => asking.get(id(n))).filter(Boolean))).map((job) => job!.catch(() => {})));
-    pages.forEach((n) => this.improved.delete(`${method}:${n}`));
+    // Another open copy may be on some of these already. The rest are claimed before anything waits.
+    const others = pages.filter((n) => asking.has(id(n)));
+    const mine = pages.filter((n) => !asking.has(id(n)));
+    const theirs = Array.from(new Set(others.map((n) => asking.get(id(n))!)));
+    const job = this.fetchPages(mine, method, spare);
+    mine.forEach((n) => asking.set(id(n), job));
+    try {
+      await job;
+    } finally {
+      mine.forEach((n) => asking.get(id(n)) === job && asking.delete(id(n)));
+    }
+    if (!others.length) return;
+    await Promise.all(theirs.map((j) => j.catch(() => {})));
+    // They're saved by now, unless the other copy failed.
+    await this.improve(others, method, spare);
+  }
+  private async fetchPages(pages: number[], method: AiMethod, spare: boolean) {
     const missing: number[] = [];
     for (const n of pages) {
-      const done = await this.savedVersion(n, method);
+      this.improved.delete(`${method}:${n}`);
+      const done = (await this.savedVersion(n, method)) ?? (method === "gemini" ? await this.stillComing(n) : null);
       if (done) this.tell(method, done);
       else missing.push(n);
     }
-    if (!missing.length) return;
-    const job = method === "gemini" ? this.readPictures(missing) : this.tidyText(missing, spare);
-    missing.forEach((n) => asking.set(id(n), job));
-    await job.finally(() => missing.forEach((n) => asking.delete(id(n))));
+    if (missing.length) await (method === "gemini" ? this.readPictures(missing) : this.tidyText(missing, spare));
+  }
+  /** The server finishes a page even after the book is closed, so it's given time before asking again. */
+  private async stillComing(n: number): Promise<LoadedPage | null> {
+    while (!this.closed && asked.left(this.book.id, `gemini:${n}`) > 0) {
+      await new Promise((r) => setTimeout(r, 2500));
+      this.improved.delete(`gemini:${n}`);
+      const done = await this.savedVersion(n, "gemini");
+      // A page with nothing on it is saved too, but has no version to show.
+      const blank = !done && (await this.inAccount("gemini")).has(n);
+      if (done || blank) asked.remove(this.book.id, `gemini:${n}`);
+      if (done) return done;
+      if (blank) return { pageNumber: n, elements: [], source: "gemini", empty: true };
+    }
+    if (this.closed) throw new PageError("This book was closed.", "closed");
+    return null;
   }
   private tell(method: AiMethod, page: LoadedPage, redone = false) {
     this.improved.set(`${method}:${page.pageNumber}`, Promise.resolve(page));
@@ -304,10 +351,18 @@ export class BookDocument implements ImproverSource {
   }
   private async readPicture(n: number, redo: boolean) {
     const { pageToJpeg } = await import("./pdf");
-    const { elements } = await ask<{ elements: DocElement[] }>("/api/extract-page", { bookId: this.book.id, pageNumber: n, image: await pageToJpeg(this.pdf!, n), ...(redo ? { redo } : {}) }, "Gemini is busy right now.");
+    const image = await pageToJpeg(this.pdf!, n);
+    if (this.closed) throw new PageError("This book was closed.", "closed");
+    asked.add(this.book.id, `gemini:${n}`);
+    // The mark stays if the reader leaves or the connection drops, because the server carries on.
+    const { elements, saved } = await ask<{ elements: DocElement[]; saved?: boolean }>("/api/extract-page", { bookId: this.book.id, pageNumber: n, image, ...(redo ? { redo } : {}) }, "Gemini is busy right now.").catch((err: PageError) => {
+      if (err.code !== "offline") asked.remove(this.book.id, `gemini:${n}`);
+      throw err;
+    });
+    asked.remove(this.book.id, `gemini:${n}`);
     // An empty answer never replaces a page that has words.
     if (redo && !elements.length) throw new PageError("Gemini found nothing on this page.", "blocked");
-    this.store(n, "gemini", "gemini", elements);
+    await this.keepAi(n, "gemini", { pageNumber: n, source: "gemini", elements }, saved === true);
     this.rememberBlocked(n, false);
     this.tell("gemini", { pageNumber: n, elements, source: "gemini", empty: !elements.length }, redo);
   }
@@ -340,13 +395,46 @@ export class BookDocument implements ImproverSource {
     const asked = own.map((p) => ({ page: p.pageNumber, scanned: p.source === "ocr", elements: p.elements }));
     const { pages: changes } = await ask<{ pages: Record<number, TidyBlock[]> }>("/api/tidy", { bookId: this.book.id, pages: asked.map((p) => ({ page: p.page, lines: tidyLines(p) })), ...(spare ? { spare } : {}) }, "AI is busy right now.");
     const done = own.map((p, i): LoadedPage => ({ ...p, elements: applyTidy(asked[i], changes[p.pageNumber] ?? []) }));
-    const { error } = await this.supabase.from("study_state").upsert(
-      done.map((p) => ({ user_id: this.book.user_id, scope: this.book.id, key: `ebook:${p.pageNumber}`, book_id: this.book.id, value: { pageNumber: p.pageNumber, source: p.source, elements: p.elements, ...(p.source === "ocr" && p.elements.find((e) => e.lang) ? { lang: p.elements.find((e) => e.lang)!.lang } : {}) } as never, updated_at: new Date().toISOString() })),
-      { onConflict: "user_id,scope,key" }
-    );
-    if (error) console.warn("[pages] not saved:", error.message);
-    done.forEach((p) => void keepText(`${this.book.id}/ebook/${p.pageNumber}`, { source: p.source, elements: p.elements }));
+    await Promise.all(done.map((p) => this.keepAi(p.pageNumber, "ebook", { pageNumber: p.pageNumber, source: p.source, elements: p.elements }, false)));
     done.forEach((p) => this.tell("ebook", p));
+  }
+
+  /** Keeps AI's version on this device first, then in the account. If that fails, it's sent again later. */
+  private async keepAi(n: number, method: AiMethod, page: DocPage, inAccount: boolean) {
+    const id = `${method}:${n}`;
+    await keepText(`${this.book.id}/${method}/${n}`, page);
+    if (inAccount || (await this.send(n, method, page))) return unsaved.remove(this.book.id, id);
+    unsaved.add(this.book.id, id);
+    this.sendLater();
+  }
+  private async send(n: number, method: AiMethod, page: DocPage): Promise<boolean> {
+    const at = new Date().toISOString();
+    const lang = page.source === "ocr" ? page.elements.find((e) => e.lang)?.lang : undefined;
+    const content = pageToText(page.elements);
+    const { error } = method === "gemini"
+      ? await this.supabase.from("page_text").upsert({ book_id: this.book.id, page_number: n, method, source: page.source, content, char_count: content.length, elements: page.elements }, { onConflict: "book_id,page_number,method" })
+      : await this.supabase.from("study_state").upsert({ user_id: this.book.user_id, scope: this.book.id, key: `ebook:${n}`, book_id: this.book.id, value: { ...page, ...(lang ? { lang } : {}) } as never, updated_at: at }, { onConflict: "user_id,scope,key" });
+    if (error) console.warn("[pages] not saved yet:", error.message);
+    return !error;
+  }
+  private closed = false;
+  private sending: Promise<void> | null = null;
+  private resend: ReturnType<typeof setTimeout> | null = null;
+  private sendLater() {
+    if (this.closed || this.resend) return;
+    this.resend = setTimeout(() => ((this.resend = null), void this.sendUnsaved()), 20_000);
+  }
+  /** Sends pages the account missed, for example while the connection was down. */
+  private sendUnsaved(): Promise<void> {
+    return (this.sending ??= (async () => {
+      for (const id of unsaved.list(this.book.id)) {
+        const [method, n] = [id.split(":")[0] as AiMethod, Number(id.split(":")[1])];
+        const page = await keptText<DocPage>(`${this.book.id}/${method}/${n}`);
+        // Its copy is gone, so there's nothing left to send.
+        if (!page || (await this.send(n, method, page))) unsaved.remove(this.book.id, id);
+        else return this.sendLater();
+      }
+    })().finally(() => (this.sending = null)));
   }
 
   private nativeText(n: number) {
@@ -381,7 +469,7 @@ export class BookDocument implements ImproverSource {
     return { pageNumber: n, elements: result.elements, source: "ocr", confidence: result.confidence, empty: !result.elements.length };
   }
 
-  private store(n: number, method: "standard" | "gemini", source: DocPage["source"], elements: DocElement[]) {
+  private store(n: number, method: "standard", source: DocPage["source"], elements: DocElement[]) {
     const content = pageToText(elements);
     if (source !== "native") void keepText(`${this.book.id}/${method}/${n}`, { source, elements });
     void this.supabase
@@ -391,6 +479,8 @@ export class BookDocument implements ImproverSource {
   }
 
   close() {
+    this.closed = true;
+    if (this.resend) clearTimeout(this.resend);
     this.flow?.dispose();
     void this.pdf?.destroy();
   }

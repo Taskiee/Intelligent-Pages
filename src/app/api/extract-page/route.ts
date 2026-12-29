@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { pageToText } from "@/lib/document/model";
 import { aiFailure, guardAi } from "@/lib/ai/guard";
 import { elementsFromGemini } from "@/lib/ai/extraction";
 import { generate, parseJson, providerLabel } from "@/lib/ai/providers";
@@ -30,7 +31,15 @@ export async function POST(req: Request) {
     );
     // Only Gemini's positions on the page can be relied on. Without them the text still reads in order.
     const elements = provider === "gemini" ? value : value.map((e, i) => ({ ...e, bbox: undefined, ...(i ? {} : { by: providerLabel(provider) }) }));
-    return NextResponse.json({ elements });
+    // Saved here, so the page is kept even if the reader has already left.
+    let saved = false;
+    if (paper !== true && !(redo === true && !elements.length)) {
+      const content = pageToText(elements);
+      const { error } = await guard.supabase.from("page_text").upsert({ book_id: bookId, page_number: pageNumber, method: "gemini", source: "gemini", content, char_count: content.length, elements }, { onConflict: "book_id,page_number,method" });
+      if (error) console.error("[pages] not saved by the server:", error.message);
+      saved = !error;
+    }
+    return NextResponse.json({ elements, saved });
   } catch (err) {
     return aiFailure(err);
   }

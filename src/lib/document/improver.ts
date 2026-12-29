@@ -172,7 +172,6 @@ export class Improver {
         continue;
       }
       if (!batch.length) continue;
-      batch.forEach((n) => this.working.add(n));
       this.changed();
       try {
         await this.book.improve(batch, this.method);
@@ -207,7 +206,8 @@ export class Improver {
     const late = (n: number) => ((this.tries.get(n) ?? 0) < 3 ? 0 : this.tries.get(n)!);
     waiting.sort((a, b) => late(a) - late(b));
     if (!waiting.length) return null;
-    if (this.method === "gemini") return waiting.slice(0, 1);
+    // Taken here and now, so the request running beside this one can't take the same page.
+    if (this.method === "gemini") return this.take(waiting.slice(0, 1));
     const batch: number[] = [];
     let chars = 0;
     for (const n of waiting) {
@@ -224,6 +224,10 @@ export class Improver {
       // A batch that keeps failing is cut down, to find the page that causes it.
       if (batch.length >= ((this.tries.get(batch[0]) ?? 0) >= 2 ? 2 : TIDY_BATCH.pages)) break;
     }
-    return batch;
+    return this.take(batch);
+  }
+  private take(pages: number[]) {
+    pages.forEach((n) => this.working.add(n));
+    return pages;
   }
 }
