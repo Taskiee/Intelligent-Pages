@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { forgetStudyState, putStudyState, useStudyReady, useStudyState } from "@/lib/study/store";
+import { forgetPictures } from "@/lib/quiz/pictures";
 import { useQuizRewards } from "./useQuizRewards";
 import { useReview } from "./useReview";
 import { playQuiz, quizAnswered, quizScore, type QuizMode, type SavedQuiz } from "./useQuiz";
@@ -20,6 +21,8 @@ export type Session = {
   score: number;
   /** When it was finished, or last worked on. Null when that wasn't recorded. */
   at: string | null;
+  /** Where its pictures are kept. */
+  pictures?: string;
 };
 const NONE: Session[] = [];
 const keyOf = (id: string) => `quizSession:${id}`;
@@ -32,12 +35,18 @@ export function useSessions() {
   const record = useCallback((quiz: SavedQuiz, from: { title: string; bookId?: string }, old = false): string => {
     const id = crypto.randomUUID();
     putStudyState("global", keyOf(id), { ...quiz, closed: false, sessionId: id });
-    const entry: Session = { id, ...from, ...(quiz.range ? { range: quiz.range } : {}), ...summary(quiz), at: old ? null : new Date().toISOString() };
+    const entry: Session = { id, ...from, ...(quiz.range ? { range: quiz.range } : {}), ...summary(quiz), ...(quiz.pictures ? { pictures: quiz.pictures } : {}), at: old ? null : new Date().toISOString() };
     setSessions((prev) => (old ? [...prev, entry] : [entry, ...prev]));
     return id;
   }, [setSessions]);
   const remove = useCallback((id: string) => {
-    setSessions((prev) => prev.filter((s) => s.id !== id));
+    setSessions((prev) => {
+      const left = prev.filter((s) => s.id !== id);
+      // Another go at the same paper shares its pictures.
+      const pictures = prev.find((s) => s.id === id)?.pictures;
+      if (pictures && !left.some((s) => s.pictures === pictures)) void forgetPictures(pictures);
+      return left;
+    });
     void forgetStudyState("global", keyOf(id));
   }, [setSessions]);
   return { sessions, ready, record, remove };

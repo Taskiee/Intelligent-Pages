@@ -61,9 +61,13 @@ function keepHere(e: Entry) {
   }
 }
 
+/** Deletions on their way. Loading waits for them, or it would bring back what was just deleted. */
+const leaving = new Map<string, Promise<unknown>>();
+
 async function load(e: Entry) {
   if (e.loaded || !owner) return;
   e.loaded = true;
+  await leaving.get(`${e.scope}:${e.key}`)?.catch(() => {});
   try {
     const raw = e.offline ? null : localStorage.getItem(storageKey(e.scope, e.key));
     if (raw) {
@@ -208,9 +212,21 @@ export function putStudyState(scope: string, key: string, value: unknown) {
 
 /** Deletes saved data here and in the account. */
 export async function forgetStudyState(scope: string, key: string) {
-  const e = entries.get(`${scope}:${key}`);
+  const id = `${scope}:${key}`;
+  const e = entries.get(id);
   if (e?.timer) clearTimeout(e.timer);
-  entries.delete(`${scope}:${key}`);
+  entries.delete(id);
   localStorage.removeItem(storageKey(scope, key));
-  await createClient().from("study_state").delete().eq("scope", scope).eq("key", key);
+  const job = (async () => {
+    // A save that had already left must land first.
+    for (let i = 0; e?.saving && !e.timer && i < 40; i++) await new Promise((r) => setTimeout(r, 50));
+    localStorage.removeItem(storageKey(scope, key));
+    await createClient().from("study_state").delete().eq("scope", scope).eq("key", key);
+  })();
+  leaving.set(id, job);
+  try {
+    await job;
+  } finally {
+    if (leaving.get(id) === job) leaving.delete(id);
+  }
 }

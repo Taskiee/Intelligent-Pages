@@ -8,7 +8,7 @@ import Menu, { MenuItem } from "@/components/ui/Menu";
 import { useSessions, type Session } from "@/hooks/useSessions";
 import type { ShareItem } from "@/lib/share/files";
 import { ago, pageSpan } from "@/lib/when";
-import { MODES } from "./QuizParts";
+import { MODES, RemoveQuiz } from "./QuizParts";
 
 const FIRST = 8;
 
@@ -34,8 +34,9 @@ export default function QuizHistory({ onOpen }: { onOpen: (id: string) => void }
                 <span className="shrink-0 text-right text-[15px] tabular-nums">{s.done ? <><span className="font-semibold">{s.score} of {s.total}</span> right</> : <span className="text-muted">{s.answered} of {s.total} answered</span>}</span>
                 <ChevronRight size={17} className="shrink-0 text-muted max-sm:hidden" />
               </button>
+              {!s.done && <span className="max-sm:hidden"><RemoveQuiz answered={s.answered} label={s.title} onRemove={() => remove(s.id)} /></span>}
               <Menu label={`More for ${s.title}`} icon={<Ellipsis size={18} />}>
-                {(close) => <><MenuItem onClick={() => (close(), setSharing({ kind: "quiz", title: s.title, sessionId: s.id }))}><Share2 size={16} />Share</MenuItem><MenuItem danger onClick={() => (close(), setRemoving(s))}><Trash2 size={16} />Delete</MenuItem></>}
+                {(close) => <><MenuItem onClick={() => (close(), setSharing({ kind: "quiz", title: s.title, sessionId: s.id }))}><Share2 size={16} />Share</MenuItem><MenuItem danger onClick={() => (close(), setRemoving(s))}><Trash2 size={16} />{s.done ? "Delete" : "Remove"}</MenuItem></>}
               </Menu>
             </li>
           ))}

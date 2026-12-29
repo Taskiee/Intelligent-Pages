@@ -12,7 +12,16 @@ export type QuizQuestion = {
   /** A case or passage to read first (uploaded papers). */
   passage?: string;
   /** Which parts AI supplied because the uploaded file didn't have them. */
-  ai?: { options?: boolean; answer?: boolean; explanation?: boolean; unsure?: boolean };
+  ai?: { options?: boolean; answer?: boolean; explanation?: boolean; unsure?: boolean; /** A number AI read isn't in the file. */ numbers?: boolean };
+  /** "Bond pricing", when the question has a title. */
+  topic?: string;
+  tables?: string[][][];
+  /** Names of pictures of the page: charts and formulas the question needs. */
+  figures?: string[];
+  /** The worked answer in order, with formulas as pictures. `explanation` holds its words alone. */
+  steps?: ({ text: string } | { pic: string; alt?: string })[];
+  /** What the formula for the answer really gives, and whether that's the answer marked right. */
+  check?: { value: string; ok: boolean };
 };
 export type Concepts = { title: string; points: CardPoint[] };
 

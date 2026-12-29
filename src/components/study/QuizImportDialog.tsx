@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CloudUpload, FileText } from "lucide-react";
+import { CloudUpload, FileText, X } from "lucide-react";
 import Dialog from "@/components/ui/Dialog";
-import { useQuizMode } from "@/hooks/useQuiz";
+import { useQuizMode, useQuizSetup } from "@/hooks/useQuiz";
 import { useSessions } from "@/hooks/useSessions";
 import type { Filled } from "@/lib/ai/paper";
 import { titleFromFile } from "@/lib/progress";
-import { fillGaps, readPaper, toQuestions, type ReadPaper, type Step } from "@/lib/quiz/importPaper";
+import { cutPictures, fillGaps, isNumeric, readPaper, toQuestions, type ReadPaper, type Step } from "@/lib/quiz/importPaper";
 import { PAPER_LIMITS, isPlayable, paperKind, type PaperItem } from "@/lib/quiz/paper";
+import { savePictures } from "@/lib/quiz/pictures";
+import { minutesFor, newTimer, pickQuestions, type QuizStyle } from "@/lib/quiz/setup";
 import { cn } from "@/lib/utils";
-import { ModePicker } from "./QuizParts";
+import QuizSetup from "./QuizSetup";
 
 const MAX_MB = 50;
 type Stage = "pick" | "reading" | "found" | "filling";
@@ -25,6 +27,10 @@ export default function QuizImportDialog({ onClose, onReady }: { onClose: () => 
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(0);
   const [mode, setMode] = useQuizMode();
+  const [setup, setSetup] = useQuizSetup();
+  /** How many of the questions to use. Null is all of them. */
+  const [some, setSome] = useState<number | null>(null);
+  const [mix, setMix] = useState(false);
   const { record } = useSessions();
   const input = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
@@ -55,30 +61,56 @@ export default function QuizImportDialog({ onClose, onReady }: { onClose: () => 
     void run(async (signal) => {
       const found = await readPaper(chosen, setStep, signal);
       setPaper(found);
+      setSome(null);
+      // Numbers without options are meant to be typed.
+      const typed = found.items.some((x) => !x.options.length && isNumeric(x));
+      setSetup({ ...setup, minutes: null, ...(typed ? { entry: "type" as const } : {}) });
       setStage("found");
     }, () => setStage("pick"));
   }
 
-  function play(items: PaperItem[]) {
-    const questions = toQuestions(items, filled.current);
-    onReady(record({ mode, questions, concepts: null, range: null, answers: {}, at: 0, submitted: false }, { title: titleFromFile(file!.name) }));
+  const total = paper?.items.length ?? 0;
+  const count = Math.min(some ?? total, total);
+  const sums = paper?.items.filter(isNumeric).length ?? 0;
+  const numerical = sums * 2 > total;
+  const typing = setup.entry === "type";
+  // Kept until something changes, so trying again carries on with the same questions.
+  const [picked, setPicked] = useState<PaperItem[] | null>(null);
+
+  async function play(items: PaperItem[], signal: AbortSignal) {
+    const questions = toQuestions(items, filled.current, typing);
+    const pictures = await cutPictures(file!, items, setStep, signal);
+    signal.throwIfAborted();
+    const id = Object.keys(pictures).length ? crypto.randomUUID() : undefined;
+    if (id) void savePictures(id, pictures);
+    const style: QuizStyle = numerical ? "numerical" : "mixed";
+    onReady(record({ mode, questions, concepts: null, range: null, answers: {}, at: 0, submitted: false, style, entry: setup.entry, ...(id ? { pictures: id } : {}), ...(setup.timed ? { timer: newTimer(minutesFor(setup, questions.length, numerical)) } : {}) }, { title: titleFromFile(file!.name) }));
   }
-  function start() {
+  /** `short` starts with the questions that are ready. */
+  function start(short = false) {
     if (!paper) return;
+    const items = picked ?? pickQuestions(paper.items, count, mix);
+    setPicked(items);
     setStage("filling");
     void run(async (signal) => {
-      await fillGaps(paper.items, filled.current, setStep, signal);
-      const playable = toQuestions(paper.items, filled.current);
-      if (playable.length < paper.items.length) {
-        setReady(playable.length);
-        throw new Error(`AI couldn't complete ${paper.items.length - playable.length} of the ${paper.items.length} questions.`);
+      if (!short) {
+        await fillGaps(items, filled.current, typing, setStep, signal);
+        const playable = toQuestions(items, filled.current, typing).length;
+        if (playable < items.length) throw new Error(`AI couldn't complete ${items.length - playable} of the ${items.length} questions.`);
       }
-      play(paper.items);
+      await play(items, signal);
     }, () => {
-      setReady(toQuestions(paper.items, filled.current).length);
+      setReady(toQuestions(items, filled.current, typing).length);
       setStage("found");
     });
   }
+  /** Stops the work and goes back a step. What AI has finished is kept. */
+  function stop() {
+    job.current?.abort();
+    setError(null);
+    setStage(stage === "filling" ? "found" : "pick");
+  }
+  const changed = <T,>(set: (v: T) => void) => (v: T) => (set(v), setPicked(null), setError(null));
 
   const working = stage === "reading" || stage === "filling";
   return (
@@ -107,24 +139,26 @@ export default function QuizImportDialog({ onClose, onReady }: { onClose: () => 
           <p className="mt-3 text-sm text-muted">Keep this open. A long paper can take a few minutes.</p>
         </div>
       )}
-      {stage === "found" && paper && <Found paper={paper} />}
-      {stage === "found" && <div className="mt-5"><ModePicker mode={mode} onMode={setMode} /></div>}
+      {stage === "found" && paper && <Found paper={paper} typing={typing} />}
+      {stage === "found" && <div className="mt-4"><QuizSetup setup={setup} onSetup={changed(setSetup)} mode={mode} onMode={setMode} count={{ value: count, max: total, onChange: (n) => (changed(setSome)(n), setSetup({ ...setup, minutes: null })) }} mix={{ value: mix, onChange: changed(setMix) }} numerical={numerical} typing={sums > 0} /></div>}
       <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-line pt-5">
-        <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
+        {working ? <button type="button" className="btn" onClick={stop}><X size={16} />{stage === "reading" ? "Cancel reading" : "Cancel"}</button> : <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>}
         {stage === "found" && <button type="button" className="btn" onClick={() => (setStage("pick"), setPaper(null), setError(null))}>Choose another</button>}
-        {stage === "found" && error && ready > 0 && <button type="button" className="btn" onClick={() => play(paper!.items)}>Start with {ready} {ready === 1 ? "question" : "questions"}</button>}
-        {stage === "found" && <button type="button" className="btn btn-primary" onClick={start}>{error ? "Try again" : "Start quiz"}</button>}
+        {stage === "found" && error && ready > 0 && <button type="button" className="btn" onClick={() => start(true)}>Start with {ready} {ready === 1 ? "question" : "questions"}</button>}
+        {stage === "found" && <button type="button" className="btn btn-primary max-sm:w-full" onClick={() => start()}>{error ? "Try again" : "Start quiz"}</button>}
       </div>
     </Dialog>
   );
 }
 
-function Found({ paper }: { paper: ReadPaper }) {
+function Found({ paper, typing }: { paper: ReadPaper; typing: boolean }) {
   const { total, options, answers, explanations } = paperKind(paper.items);
   // Answers that point at options the file has, or give the answer in words.
-  const rows: [string, number, string][] = [["Options", options, "AI will write"], ["Answers", answers, "AI will work out"], ["Explanations", explanations, "AI will write"]];
+  const typed = typing ? paper.items.filter((x) => !x.options.length && isNumeric(x)).length : 0;
+  const kept = [paper.items.some((x) => x.tables) && "tables", paper.items.some((x) => x.figures || x.steps?.some((s) => "crop" in s)) && "formulas and charts"].filter(Boolean).join(", ");
+  const rows: [string, number, string][] = [...(typed === total ? [] : [["Options", options + typed, "AI will write"] as [string, number, string]]), ["Answers", answers, "AI will work out"], ["Explanations", explanations, "AI will write"]];
   const notes = [
-    paper.pictures && "This PDF has pictures or charts, which aren't shown in the quiz.",
+    paper.scanned > 0 && `${paper.scanned === 1 ? "1 page is" : `${paper.scanned} pages are`} scanned. Digits can be misread, so compare any that look wrong with your PDF.`,
     paper.several > 0 && `${paper.several} left out, because more than one answer is right.`,
     paper.trimmed > 0 && `Only the first ${PAPER_LIMITS.questions} questions are used. ${paper.trimmed} more were found.`,
     paper.pagesSkipped > 0 && `Only the first ${PAPER_LIMITS.pages} pages were read.`,
@@ -136,6 +170,7 @@ function Found({ paper }: { paper: ReadPaper }) {
         {rows.map(([label, n, verb]) => (
           <div key={label} className="flex justify-between gap-4 px-4 py-2.5"><dt>{label}</dt><dd className="text-right text-muted">{n === total ? "In your PDF" : n === 0 ? `${verb} these` : `${n} in your PDF, ${verb} ${total - n}`}</dd></div>
         ))}
+        {kept && <div className="flex justify-between gap-4 px-4 py-2.5"><dt>{kept[0].toUpperCase() + kept.slice(1)}</dt><dd className="text-right text-muted">Shown as printed</dd></div>}
       </dl>
       {paper.items.some((x) => !isPlayable(x)) && <p className="mt-3 text-sm text-muted">AI can make mistakes. Anything it adds is labelled in the quiz.</p>}
       {notes.map((n) => <p key={n as string} className="mt-2 text-sm text-muted">{n}</p>)}

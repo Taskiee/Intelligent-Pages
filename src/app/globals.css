@@ -125,6 +125,15 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .card {
     @apply rounded-xl border border-line bg-panel;
   }
+  /* Quiz setup: beside its label where there's room, and full width below it in a narrow card. */
+  .setup-control {
+    width: 100%;
+  }
+  @container (min-width: 27rem) {
+    .setup-control {
+      width: 15.5rem;
+    }
+  }
   .link {
     @apply font-medium text-ink underline decoration-muted/60 underline-offset-4 hover:decoration-ink;
   }

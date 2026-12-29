@@ -31,7 +31,7 @@ export default function PlayPage() {
       else setProblem("This quiz couldn't be opened.");
     }, () => setProblem("The quiz couldn't be loaded. Check your connection."));
   }, [attempt]);
-  const start = () => file && setQuiz({ mode, questions: file.questions, concepts: null, range: null, answers: {}, at: 0, submitted: false });
+  const start = () => file && setQuiz({ mode, questions: file.questions, pics: file.pics, concepts: null, range: null, answers: {}, at: 0, submitted: false });
   const play = quiz && playQuiz(quiz, setQuiz, (done) => {
     if (quizScore(done) / done.questions.length >= 0.6) celebrate("big");
     return done;

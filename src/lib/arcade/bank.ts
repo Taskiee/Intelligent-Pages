@@ -15,12 +15,15 @@ export function buildBank(quizzes: BankQuiz[], missed: string[]): ArcadeQuestion
   const out = new Map<string, ArcadeQuestion>();
   for (const quiz of quizzes)
     for (const q of quiz.questions ?? []) {
+      // A game can't show a formula or chart cut from a page.
+      if (q?.figures?.length) continue;
       if (!q?.prompt || !Array.isArray(q.options) || q.options.length < 2 || !q.options[q.correctIndex]) continue;
-      if (q.prompt.length > MOST.prompt || (q.passage?.length ?? 0) > MOST.passage || q.options.some((o) => o.length > MOST.option)) continue;
+      const passage = [q.passage, ...(q.tables ?? []).map((t) => t.map((r) => r.join(" | ")).join("\n"))].filter(Boolean).join("\n\n") || undefined;
+      if (q.prompt.length > MOST.prompt || (passage?.length ?? 0) > MOST.passage || q.options.some((o) => o.length > MOST.option)) continue;
       const id = plain(q.prompt);
       const mine = quiz.answers?.[q.id];
       if (mine !== undefined && mine !== q.correctIndex) wrong.add(id);
-      if (!out.has(id)) out.set(id, { id, prompt: q.prompt, passage: q.passage, options: q.options, correct: q.correctIndex, explanation: q.explanation ?? "", hard: false, source: quiz.source, bookId: quiz.bookId, page: q.page });
+      if (!out.has(id)) out.set(id, { id, prompt: q.prompt, passage, options: q.options, correct: q.correctIndex, explanation: q.explanation ?? "", hard: false, source: quiz.source, bookId: quiz.bookId, page: q.page });
     }
   const all = [...out.values()];
   all.forEach((q) => (q.hard = wrong.has(q.id)));

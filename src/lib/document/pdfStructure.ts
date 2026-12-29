@@ -6,8 +6,8 @@ export type TextFragment = { str: string; x: number; y: number; w: number; size:
 /** left, top, right, bottom in points. */
 export type Rect = [number, number, number, number];
 
-type Segment = { text: string; x0: number; x1: number; base: number; size: number; bold: boolean };
-type Row = Segment[];
+export type Segment = { text: string; x0: number; x1: number; base: number; size: number; bold: boolean };
+export type Row = Segment[];
 type Region = { rect: Rect; lines: Segment[] };
 
 const BULLET = /^([•◦▪‣●○■–—-]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\([ivx]+\))\s+\S/;
@@ -264,7 +264,7 @@ function readingOrder(rows: Row[], pageW: number): Region[] {
 }
 
 /** The x position of the gap between two text columns, or null for one column. */
-function findGutter(rows: Row[], pageW: number): number | null {
+export function findGutter(rows: Row[], pageW: number): number | null {
   const segs = rows.flat();
   let best: { x: number; crossing: number } | null = null;
   for (let f = 0.36; f <= 0.64; f += 0.01) {
@@ -348,6 +348,12 @@ export function looksLikeEquation(text: string): boolean {
 }
 
 // ── Graphics ────────────────────────────────────────────────────────────────
+
+/** Pictures and drawn charts on a page, without ruled tables. */
+export function findFigures(images: Rect[], vectors: Rect[], fragments: TextFragment[], pageW: number, pageH: number): Rect[] {
+  const pictures = images.filter((r) => isFigureSized(r, pageW, pageH));
+  return [...pictures, ...clusterVectors(vectors, fragments, pageW, pageH).filter((c) => !pictures.some((f) => overlapArea(c, f) > 0.5))];
+}
 
 function isFigureSized(r: Rect, pageW: number, pageH: number) {
   const w = (r[2] - r[0]) / pageW;

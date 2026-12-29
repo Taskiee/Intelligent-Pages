@@ -19,9 +19,9 @@ const TASK = `Transcribe this page as JSON: {"elements": [...]} in natural readi
 Join words hyphenated across lines. If the page is blank return {"elements": []}.`;
 
 export async function POST(req: Request) {
-  const { bookId, pageNumber, image, redo } = await req.json().catch(() => ({}));
+  const { bookId, pageNumber, image, redo, paper } = await req.json().catch(() => ({}));
   if (typeof image !== "string" || !Number.isInteger(pageNumber)) return NextResponse.json({ error: "image and pageNumber are required", code: "bad_request" }, { status: 400 });
-  const guard = await guardAi("extract", bookId ?? undefined);
+  const guard = await guardAi("extract", paper === true ? null : (bookId ?? undefined));
   if ("response" in guard) return guard.response;
   try {
     const { value, provider } = await generate(

@@ -2,7 +2,24 @@
  * Reading question papers. A paper may hold questions alone, or with options,
  * answers, a key at the end and explanations, in any mix.
  */
-export type PaperQuestion = {
+/** A part of a page, in points from its top left. */
+export type Crop = { page: number; rect: [number, number, number, number] };
+/** One piece of a worked answer. Formulas are shown as they're printed. */
+export type Step = { text: string } | { crop: Crop; alt?: string };
+/** What a paper's layout gives besides words. */
+export type Extras = {
+  /** "Bond pricing", when questions have a title. */
+  topic?: string;
+  tables?: string[][][];
+  /** Charts and formulas the question needs. */
+  figures?: Crop[];
+  steps?: Step[];
+  /** The printed Excel formula, used to check the answer. */
+  calc?: string | null;
+  /** A number AI copied isn't in the file. */
+  doubt?: boolean;
+};
+export type PaperQuestion = Extras & {
   number: number | null;
   prompt: string;
   /** A case or passage the question depends on. */
@@ -16,7 +33,7 @@ export type KeyEntry = { number: number; answer: string; explanation: string | n
 export type Paper = { questions: PaperQuestion[]; key: KeyEntry[] };
 
 /** A question with its printed answer matched to an option. Gaps are left for AI to fill. */
-export type PaperItem = {
+export type PaperItem = Extras & {
   id: string;
   prompt: string;
   passage?: string;
@@ -67,13 +84,14 @@ export function joinKey({ questions, key }: Paper): PaperQuestion[] {
   });
 }
 
+const EXCEL_IN = /\bexcel\s*[:–-]\s*(=\S+)/i;
 export function toItems(paper: Paper): { items: PaperItem[]; several: number; trimmed: number } {
   const seen = new Set<string>();
   let several = 0;
   const items = joinKey(paper).flatMap((q): PaperItem[] => {
     const prompt = q.prompt.trim();
     const options = q.options.map(squash).filter(Boolean);
-    const same = norm(`${q.passage ?? ""} ${prompt} ${options.join(" ")}`);
+    const same = norm(`${q.passage ?? ""} ${prompt} ${options.join(" ")} ${q.tables?.flat(2).join(" ") ?? ""}`);
     if (!norm(prompt) || seen.has(same)) return [];
     seen.add(same);
     if (options.length > 1 && hasSeveralAnswers(q.answer)) return several++, [];
@@ -85,6 +103,8 @@ export function toItems(paper: Paper): { items: PaperItem[]; several: number; tr
       // A lone letter means nothing without the options it points to.
       answerText: !usable.length && q.answer && !/^\(?[a-j]\)?\.?$/i.test(q.answer.trim()) ? squash(q.answer) : null,
       explanation: q.explanation?.trim() || null,
+      ...(q.topic ? { topic: q.topic } : {}), ...(q.tables ? { tables: q.tables } : {}), ...(q.figures ? { figures: q.figures } : {}), ...(q.doubt ? { doubt: true } : {}), ...(q.steps?.length ? { steps: q.steps } : {}),
+      ...(q.calc ?? EXCEL_IN.exec(q.explanation ?? "")?.[1] ? { calc: q.calc ?? EXCEL_IN.exec(q.explanation ?? "")![1] } : {}),
     }];
   });
   return { items: items.slice(0, PAPER_LIMITS.questions).map((x, i) => ({ ...x, id: `q${i + 1}` })), several, trimmed: Math.max(0, items.length - PAPER_LIMITS.questions) };
@@ -96,14 +116,14 @@ export const mentionsAnswers = (text: string) =>
 
 // ── Reading clean papers without AI ──────────────────────────────────────────
 
-const QUESTION = /^(?:q(?:ues(?:tion)?)?\s*[.:]?\s*(\d{1,3})\s*[.):–-]*|(\d{1,3})\s*[.)])\s*(.*)$/i;
-const ANSWER = /^(?:the\s+)?(?:correct\s+)?(?:ans(?:wer)?|correct\s+option|correct\s+choice)\s*(?:key)?\s*(?:is)?\s*[.:–-]+\s*(.+)$/i;
-const WHY = /^(?:explanation|reason|rationale|solution)\s*[:–-]\s*(.*)$/i;
+export const QUESTION = /^(?:q(?:ues(?:tion)?)?\s*[.:]?\s*(\d{1,3})\s*[.):–-]*|(\d{1,3})\s*[.)])\s*(.*)$/i;
+export const ANSWER = /^(?:the\s+)?(?:correct\s+)?(?:ans(?:wer)?|correct\s+option|correct\s+choice)\s*(?:key)?\s*(?:is)?\s*[.:–-]+\s*(.+)$/i;
+export const WHY = /^(?:explanation|reason|rationale|solution)\s*[:–-]\s*(.*)$/i;
 const KEY_HEAD = /^(?:answer\s*key|answers?|solutions?|key|answers?\s*(?:and|&|with)\s*(?:explanations?|solutions?))\s*:?$/i;
-const PASSAGE = /^\s*directions?\s*(:|\(|\bfor\b)|\b(read the (following )?(passage|case|text|paragraph|extract|information))\b|\bquestions?\s*(nos?\.?\s*)?\d+\s*(-|–|to|and)\s*\d+/im;
+export const PASSAGE = /^\s*directions?\s*(:|\(|\bfor\b)|\b(read the (following )?(passage|case|text|paragraph|extract|information))\b|\bquestions?\s*(nos?\.?\s*)?\d+\s*(-|–|to|and)\s*\d+/im;
 
 /** Splits "(a) one (b) two (c) three" by looking for each next letter in turn. */
-function splitOptions(line: string, from: number): { head: string; options: string[] } {
+export function splitOptions(line: string, from: number): { head: string; options: string[] } {
   const cuts: { at: number; end: number }[] = [];
   let pos = 0;
   for (let i = from; i < LETTERS.length; i++) {

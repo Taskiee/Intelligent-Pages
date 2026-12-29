@@ -3,6 +3,7 @@
 import { Packer } from "docx";
 import { saveAs } from "file-saver";
 import { boardPlace } from "@/hooks/useBoards";
+import { loadPictures } from "@/lib/quiz/pictures";
 import type { SavedQuiz } from "@/hooks/useQuiz";
 import { openDocument } from "@/lib/document/book";
 import type { Bookmark } from "@/lib/document/marks";
@@ -111,7 +112,7 @@ export async function makeFile(item: ShareItem, what: string, format: ShareForma
   if (item.kind === "quiz") {
     const quiz = await readQuiz(item);
     if (!quiz) throw new Error("This quiz couldn't be found. Check your connection and try again.");
-    if (what === "play") return { name: `${fileName(item.title)} quiz.json`, blob: new Blob([JSON.stringify(playFile(item.title, from, quiz.questions))], { type: "application/json" }) };
+    if (what === "play") return { name: `${fileName(item.title)} quiz.json`, blob: new Blob([JSON.stringify(playFile(item.title, from, quiz.questions, quiz.pictures ? await loadPictures(quiz.pictures).catch(() => ({})) : {}))], { type: "application/json" }) };
     return written(quizHtml(quiz, what as QuizShare), `Quiz: ${item.title}`, `${item.title} quiz`, format);
   }
   if (item.kind === "cards") {

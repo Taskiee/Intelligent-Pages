@@ -25,8 +25,8 @@ export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
   return pdfjsLib.getDocument({ data }).promise;
 }
 
-/** Turns one PDF page into structured elements. `charCount` near zero means it is a scan. */
-export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<{ elements: DocElement[]; charCount: number; damaged: boolean }> {
+/** The words of a page with their places, and what's drawn on it. */
+export async function readPdfParts(pdf: PDFDocumentProxy, pageNumber: number) {
   const page = await pdf.getPage(pageNumber);
   const viewport = page.getViewport({ scale: 1 });
   const [content, graphics] = await Promise.all([page.getTextContent(), readGraphics(page, viewport.transform as Matrix)]);
@@ -45,8 +45,14 @@ export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Pr
       bold: isBold(page, item.fontName),
     });
   }
-  const elements = structurePage(pageNumber, fragments, graphics.images, graphics.vectors, viewport.width, viewport.height);
   const damaged = damagedHindi(content.items.map((i) => ("str" in i ? i.str : "")).join(""));
+  return { fragments, images: graphics.images, vectors: graphics.vectors, width: viewport.width, height: viewport.height, damaged };
+}
+
+/** Turns one PDF page into structured elements. `charCount` near zero means it is a scan. */
+export async function readPdfPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<{ elements: DocElement[]; charCount: number; damaged: boolean }> {
+  const { fragments, images, vectors, width, height, damaged } = await readPdfParts(pdf, pageNumber);
+  const elements = structurePage(pageNumber, fragments, images, vectors, width, height);
   return { elements, damaged, charCount: damaged ? 0 : fragments.reduce((n, f) => n + f.str.trim().length, 0) };
 }
 

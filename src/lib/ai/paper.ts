@@ -1,8 +1,9 @@
+import { optionFor, tryCalculate } from "@/lib/quiz/calc";
 import type { KeyEntry, Paper, PaperQuestion } from "@/lib/quiz/paper";
 
 /** A gap to fill: what one question has, and what it's missing. */
 export type FillRequest = { id: string; prompt: string; passage?: string; options: string[]; answer: string | null; };
-export type Filled = { id: string; options: string[]; correctIndex: number; explanation: string | null; unsure: boolean };
+export type Filled = { id: string; options: string[]; correctIndex: number; explanation: string | null; unsure: boolean; /** An Excel formula that gives the answer, for calculations. */ calc?: string };
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const whole = (v: unknown) => { const n = parseInt(str(v).replace(/^\D+/, ""), 10); return Number.isInteger(n) ? n : null; };
@@ -38,8 +39,13 @@ export function cleanFilled(raw: unknown, asked: FillRequest[], random: () => nu
   return asked.flatMap((q): Filled[] => {
     const r = list.find((x: Record<string, unknown>) => str(x?.id) === q.id) as Record<string, unknown> | undefined;
     if (!r) return [];
-    const extra = { id: q.id, explanation: str(r.explanation) || null, unsure: r.unsure === true };
+    // Sums are worked out here, because AI slips on arithmetic more often than on method.
+    const calc = str(r.calc) ? tryCalculate(str(r.calc)) : null;
+    const extra = { id: q.id, explanation: str(r.explanation) || null, unsure: r.unsure === true, ...(calc !== null ? { calc: str(r.calc) } : {}) };
     if (q.options.length) {
+      const worked = !q.answer && calc !== null ? optionFor(calc, q.options) : null;
+      if (worked !== null) return [{ ...extra, options: q.options, correctIndex: worked }];
+      if (!q.answer && calc !== null) extra.unsure = true;
       const said = q.answer ?? str(r.answer);
       const i = /^\(?[a-j]\)?\.?$/i.test(said) ? "ABCDEFGHIJ".indexOf(said.replace(/[^a-j]/gi, "").toUpperCase()) : q.options.findIndex((o) => o.toLowerCase() === said.toLowerCase());
       return i >= 0 && i < q.options.length ? [{ ...extra, options: q.options, correctIndex: i }] : [];
