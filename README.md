@@ -22,7 +22,7 @@ Every format and extraction method is converted to one **Structured Document Mod
 | Scans | `src/lib/document/ocr.ts` (in the browser), `src/app/api/extract-page` (Gemini) |
 | What gets said, sentence by sentence | `src/lib/narration/text.ts` |
 | Playback queue, skipping, page turns | `src/lib/narration/player.ts` |
-| Kokoro | `src/lib/narration/kokoro.ts`, `public/tts/worker.js` |
+| Kokoro | `src/lib/narration/kokoro.ts`, `public/tts/worker-2.js`, `public/tts/keep.js` |
 | AI services and fallback | `src/lib/ai/providers.ts` |
 | Limits (timers, tasks, cards, quiz range) | `src/lib/study/rules.ts` |
 | Synced study data | `src/lib/study/store.ts` |

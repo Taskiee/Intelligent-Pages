@@ -12,7 +12,7 @@ export const VOICES: { id: VoiceId; label: string }[] = [
 ];
 /** "wasm" works everywhere (92 MB download). "webgpu" is quicker but downloads 326 MB. */
 export type EngineDevice = "wasm" | "webgpu";
-export type LoadState = { phase: "idle" | "loading" | "ready" | "error"; loaded: number; total: number; pace: number | null; /** The files are already on this device, so this is opening, not downloading. */ saved?: boolean };
+export type LoadState = { phase: "idle" | "loading" | "ready" | "error"; loaded: number; total: number; pace: number | null; /** The files are already on this device, so this is opening, not downloading. */ saved?: boolean; /** The voice works, but there was no room to keep it. */ unsaved?: boolean };
 /** `pace` is seconds of speech made per second of work. Below the playback speed, there will be gaps. */
 
 export interface SpeechEngine {
@@ -24,17 +24,27 @@ export interface SpeechEngine {
   pace?(voice?: VoiceId): number | null;
 }
 
-/** Looks for the voice in this browser's storage, where the last download was kept. */
-async function onDevice(device: EngineDevice) {
+const FILES: Record<EngineDevice, string> = { wasm: "model_quantized.onnx", webgpu: "model.onnx" };
+const STORE = "owld-voice-v1"; // written by public/tts/keep.js
+const OLD_STORE = "transformers-cache";
+
+/** Bytes of the voice kept on this device, or 0 unless all of it is there. */
+export async function savedVoice(device: EngineDevice): Promise<number> {
   try {
-    const files = await (await caches.open("transformers-cache")).keys();
-    return files.some((f) => f.url.includes("Kokoro") && f.url.endsWith(device === "webgpu" ? "/model.onnx" : "/model_quantized.onnx"));
+    const old = await caches.open(OLD_STORE);
+    const key = (await old.keys()).find((k) => k.url.includes("Kokoro") && k.url.endsWith(`/${FILES[device]}`));
+    if (key) return Number((await old.match(key))?.headers.get("content-length")) || 1;
+    const path = "/tts/keep.js";
+    const { kept } = (await import(/* webpackIgnore: true */ path)) as { kept: (cache: Cache, file: string) => Promise<{ total: number; done: boolean } | null> };
+    const have = await kept(await caches.open(STORE), FILES[device]);
+    return have?.done ? have.total : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
-
-const DOWNLOADED = "vbr:voice-on-device";
+export async function removeSavedVoice() {
+  await Promise.all([STORE, OLD_STORE].map((n) => caches.delete(n))).catch(() => {});
+}
 
 /** Kokoro running in a background worker in this browser. No server and no per-use cost. */
 class KokoroEngine implements SpeechEngine {
@@ -84,8 +94,10 @@ class KokoroEngine implements SpeechEngine {
 
   load(): Promise<void> {
     if (this.ready) return this.ready;
-    this.set({ phase: "loading", loaded: 0, total: 0, saved: false });
-    void onDevice(this.device).then((saved) => this.state.phase === "loading" && this.set({ saved }));
+    this.set({ phase: "loading", loaded: 0, total: 0, saved: false, unsaved: false });
+    // Asks the browser not to clear the voice when it runs short of space.
+    void navigator.storage?.persist?.().catch(() => {});
+    void savedVoice(this.device).then((bytes) => this.state.phase === "loading" && this.set({ saved: bytes > 0 }));
     this.ready = new Promise<void>((resolve, reject) => {
       const fail = (message: string) => {
         const error = new Error(message);
@@ -93,20 +105,13 @@ class KokoroEngine implements SpeechEngine {
         this.shutdown(error);
         this.set({ phase: "error", loaded: 0, total: 0 });
       };
-      const worker = new Worker("/tts/worker.js", { type: "module" });
+      const worker = new Worker("/tts/worker-2.js", { type: "module" });
       this.worker = worker;
       worker.onerror = () => fail("The voice engine stopped. Check your connection and try again.");
       worker.onmessage = ({ data }) => {
         if (data.type === "progress") this.set({ phase: "loading", loaded: data.loaded, total: data.total });
         else if (data.type === "ready") {
-          this.set({ phase: "ready", loaded: 0, total: 0 });
-          // Asks the browser not to clear the voice when it runs short of space.
-          void navigator.storage?.persist?.().catch(() => {});
-          try {
-            localStorage.setItem(DOWNLOADED, this.device);
-          } catch {
-            // Only used to start the voice early next time.
-          }
+          this.set({ phase: "ready", loaded: 0, total: 0, unsaved: data.saved === false });
           resolve();
         } else if (data.type === "audio") {
           // Timed inside the worker, so waiting in line doesn't count. The first
@@ -132,18 +137,14 @@ class KokoroEngine implements SpeechEngine {
     return this.ready;
   }
 
-  /** The voice has been downloaded before, so starting it costs nothing. */
-  isDownloaded() {
-    try {
-      return localStorage.getItem(DOWNLOADED) === this.device;
-    } catch {
-      return false;
-    }
+  /** All of the voice is on this device, so starting it downloads nothing. */
+  async isDownloaded() {
+    return (await savedVoice(this.device)) > 0;
   }
 
-  /** Starts the voice early, but only if it is already on this device. */
-  warm() {
-    if (this.isDownloaded()) void this.load().catch(() => {});
+  /** Starts the voice early, but never by downloading it. */
+  async warm() {
+    if (!this.ready && (await this.isDownloaded())) void this.load().catch(() => {});
   }
 
   async speak(text: string, narrator: VoiceId, lang: Lang = "en") {

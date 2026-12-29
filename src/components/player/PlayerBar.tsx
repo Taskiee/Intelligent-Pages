@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, LoaderCircle, Moon, Pause, Play, RotateCcw, RotateCw, Settings2, Square } from "lucide-react";
 import type { useNarration } from "@/hooks/useNarration";
 import { currentVoice, deviceVoices, hasDeviceVoice, listVoices } from "@/lib/narration/device";
+import { toast } from "@/components/ui/Toasts";
 import { VOICES, type VoiceId } from "@/lib/narration/kokoro";
 import { LANGS, type Lang } from "@/lib/narration/language";
 import { SPEEDS } from "@/lib/narration/player";
@@ -17,6 +18,9 @@ type Props = {
   language: { lang: Lang; chosen: Lang | null; onChange: (l: Lang | null) => void };
 };
 const mb = (n: number) => Math.round(n / 1_048_576);
+
+/** Said once a visit, not for every book. */
+let toldUnsaved = false;
 
 export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, language }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -50,6 +54,12 @@ export default function PlayerBar({ narration: n, pageNumber, pageCount, onGo, l
   }, []);
 
   const own = n.voice === "device";
+  const { unsaved } = n.load;
+  useEffect(() => {
+    if (!unsaved || toldUnsaved) return;
+    toldUnsaved = true;
+    toast("This device has no room to keep the voice, so it will download again next time. Free some space, or choose Device, which needs no download.", 12000);
+  }, [unsaved]);
   const slow = !own && n.load.pace !== null && n.load.pace < n.speed;
   const canSwitch = hasGpu && n.device === "wasm";
   const status =

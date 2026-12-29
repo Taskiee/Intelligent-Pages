@@ -91,7 +91,7 @@ export default function Processing({ checked, method, lang, onDone }: Props) {
       const prefs = readPrefs();
       kokoro().setDevice(prefs.device);
       if (prefs.voice === "device") say(3, "Ready to play");
-      else if (kokoro().isDownloaded()) {
+      else if (await kokoro().isDownloaded()) {
         const work = (async () => {
           const { elements } = await doc.page(1, "standard");
           const opening = pageUtterances(1, elements, lang ?? detectLang(elements.map((e) => e.text).join(" ")) ?? "en").slice(0, 2);

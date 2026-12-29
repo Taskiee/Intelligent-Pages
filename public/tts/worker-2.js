@@ -1,5 +1,6 @@
 // Runs Kokoro off the main thread, so generating speech never freezes the page.
 import { KokoroTTS } from "/tts/kokoro.web.js";
+import { STORE, download, fromDevice } from "/tts/keep.js";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const VOICE_URL = /\/voices\/([a-z]{2}_[a-z]+)\.bin$/;
@@ -9,7 +10,32 @@ const realFetch = self.fetch.bind(self);
 self.fetch = (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const voice = url.includes("huggingface.co") && url.match(VOICE_URL);
-  return voice ? realFetch(`/tts/voices/${voice[1]}.bin`) : realFetch(input, init);
+  if (voice) return realFetch(`/tts/voices/${voice[1]}.bin`);
+  const model = modelFile(url);
+  return model ? getModel(url, model) : realFetch(input, init);
+};
+
+// The model itself is kept by keep.js. The small files stay with the library.
+const modelFile = (url) => url.match(/Kokoro.*\/(model[a-z0-9_]*\.onnx)$/)?.[1] ?? null;
+const realOpen = caches.open.bind(caches);
+let onThisDevice = false;
+async function getModel(url, file) {
+  const cache = await realOpen(STORE).catch(() => null);
+  return cache ? download(cache, file, url, { fetch: realFetch, onKept: (ok) => { onThisDevice = ok; } }) : realFetch(url);
+}
+caches.open = async (name) => {
+  const real = await realOpen(name);
+  if (name !== "transformers-cache") return real;
+  return {
+    async match(key) {
+      const file = modelFile(String(key?.url ?? key));
+      // Copies saved before this file existed are still good.
+      const hit = (await real.match(key)) ?? (file ? await fromDevice(await realOpen(STORE), file) : undefined);
+      if (hit && file) onThisDevice = true;
+      return hit;
+    },
+    put: async (key, res) => (modelFile(String(key?.url ?? key)) ? undefined : real.put(key, res)),
+  };
 };
 
 let tts = null;
@@ -65,7 +91,7 @@ self.onmessage = async ({ data }) => {
           self.postMessage({ type: "progress", loaded, total });
         },
       });
-      self.postMessage({ type: "ready" });
+      self.postMessage({ type: "ready", saved: onThisDevice });
     } else if (data.type === "speak") {
       const started = performance.now();
       let audio;

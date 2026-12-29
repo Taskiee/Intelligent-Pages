@@ -52,7 +52,7 @@ export function useNarration(doc: BookDocument | null, page: LoadedPage | null, 
       onPage: (n) => onPageRef.current(n),
     });
     setPlayer(p);
-    if (prefs.voice !== "device") kokoro().warm();
+    if (prefs.voice !== "device") void kokoro().warm();
     // The device would go on talking after the page has gone.
     const leave = () => p.pause();
     window.addEventListener("pagehide", leave);
