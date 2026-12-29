@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Rect, TextFragment } from "@/lib/document/pdfStructure";
 import { cleanNumericals, usesGiven } from "@/lib/ai/numerical";
 import { cleanFilled } from "@/lib/ai/paper";
-import type { QuizQuestion } from "@/lib/ai/quiz";
+import { cleanQuestions, type QuizQuestion } from "@/lib/ai/quiz";
 import { toQuestions } from "@/lib/quiz/importPaper";
 import { questionPictures, readLayoutPaper } from "@/lib/quiz/layoutPaper";
 import { toItems } from "@/lib/quiz/paper";
 import { layoutPage } from "@/lib/quiz/paperLayout";
-import { clock, isTyped, markTyped, pickQuestions, suggestedMinutes } from "@/lib/quiz/setup";
+import { clock, countIn, isTyped, markTyped, pickQuestions, suggestedMinutes } from "@/lib/quiz/setup";
 import { playFile, readPlayFile } from "@/lib/share/play";
 
 /** Words on a page: x, y, text, size. */
@@ -85,6 +85,20 @@ describe("numerical questions from a book", () => {
     const [f] = cleanFilled({ items: [{ id: "a", answer: "A", calc: "=PV(10%,3,-80,-1000)" }] }, [{ id: "a", prompt: "?", options: ["890.16", "950.26"], answer: null }]);
     expect(f.correctIndex).toBe(1);
   });
+});
+
+describe("a reader's own prompt", () => {
+  it("finds how many questions it asks for", () => expect(["Make 15 MCQs on duration", "Create 10 very tough case based questions", "Give 12 questions", "CFA level 1 questions", "Chapter 3 questions please", "hard ones", "From pages 4 to 9 questions on yield"].map(countIn)).toEqual([15, 10, 12, null, null, null, null]));
+  const one = (options: string[], extra = {}) => cleanQuestions([{ prompt: "?", options, correctIndex: 1, explanation: "", ...extra }], { from: 1, to: 2 }, () => 0, true);
+  it("allows other kinds of options, and keeps the order when it matters", () => {
+    expect(one(["True", "False"])[0]).toMatchObject({ options: ["True", "False"], correctIndex: 1 });
+    expect(one(["Price falls", "Yield rises", "Both A and B", "None of the above"])[0]).toMatchObject({ options: ["Price falls", "Yield rises", "Both A and B", "None of the above"], correctIndex: 1 });
+    expect(one(["a", "b", "c"], { passage: "A case." })[0]).toMatchObject({ passage: "A case." });
+    const [q] = one(["w", "x", "y", "z", "v"]);
+    expect([q.options[q.correctIndex], q.options.length]).toEqual(["x", 5]);
+    expect(one(["only"])).toEqual([]);
+  });
+  it("changes nothing without one", () => expect(cleanQuestions([{ prompt: "?", options: ["True", "False"], correctIndex: 1 }], { from: 1, to: 2 })).toEqual([]));
 });
 
 describe("setting up a quiz", () => {

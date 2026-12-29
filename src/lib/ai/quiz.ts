@@ -28,24 +28,28 @@ export type Concepts = { title: string; points: CardPoint[] };
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** Drops malformed questions and shuffles options, because models favour certain positions. */
-export function cleanQuestions(raw: unknown, range: { from: number; to: number }, random: () => number = Math.random): QuizQuestion[] {
+/** `free` is for a reader's own prompt, which may ask for true or false, cases, or options that refer to each other. */
+export function cleanQuestions(raw: unknown, range: { from: number; to: number }, random: () => number = Math.random, free = false): QuizQuestion[] {
   const items = Array.isArray(raw) ? raw : [];
   const seen = new Set<string>();
   return items.flatMap((q, i): QuizQuestion[] => {
     const prompt = str(q?.prompt);
     const options: string[] = Array.isArray(q?.options) ? q.options.map(str).filter(Boolean) : [];
     const correct = Number(q?.correctIndex);
-    if (!prompt || seen.has(prompt.toLowerCase()) || options.length !== 4 || new Set(options.map((o) => o.toLowerCase())).size !== 4 || !Number.isInteger(correct) || correct < 0 || correct > 3) return [];
-    if (options.some((o) => /^(all|none|both) of the (above|below)/i.test(o))) return [];
+    if (!prompt || seen.has(prompt.toLowerCase()) || (free ? options.length < 2 || options.length > 6 : options.length !== 4) || new Set(options.map((o) => o.toLowerCase())).size !== options.length || !Number.isInteger(correct) || correct < 0 || correct >= options.length) return [];
+    if (!free && options.some((o) => /^(all|none|both) of the (above|below)/i.test(o))) return [];
     seen.add(prompt.toLowerCase());
-    const order = [0, 1, 2, 3];
-    for (let k = 3; k > 0; k--) {
+    const order = options.map((_, k) => k);
+    // "Both A and B", "All of the above" and True or False only make sense in the order given.
+    const fixed = free && (options.length < 3 || options.some((o) => /\b(above|below)\b|\b(both|only|neither)\b.*\b([A-F]|[IV]+|[1-6])\b|\bassertion\b|\breason\b/i.test(o)));
+    for (let k = fixed ? 0 : order.length - 1; k > 0; k--) {
       const j = Math.floor(random() * (k + 1));
       [order[k], order[j]] = [order[j], order[k]];
     }
     const page = Number(q?.page);
+    const passage = free ? str(q?.passage).slice(0, 4000) : "";
     return [{
-      id: `q${i + 1}`, prompt, options: order.map((o) => options[o]), correctIndex: order.indexOf(correct),
+      ...(passage ? { passage } : {}), id: `q${i + 1}`, prompt, options: order.map((o) => options[o]), correctIndex: order.indexOf(correct),
       explanation: str(q?.explanation), kind: "reasoning",
       ...(Number.isInteger(page) && page >= range.from && page <= range.to ? { page } : {}),
     }];

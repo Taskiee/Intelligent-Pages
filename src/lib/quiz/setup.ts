@@ -13,6 +13,15 @@ export type QuizSetup = {
   entry: "options" | "type";
 };
 export const USUAL: QuizSetup = { count: 5, style: "mixed", timed: false, minutes: null, entry: "options" };
+/** The reader's own prompt. Longer ones wouldn't leave room for the pages. */
+export const LONGEST_REQUEST = 3000;
+/** How many questions a prompt asks for: "15 MCQs", "make 10 tough questions". Null when it doesn't say. */
+export function countIn(text: string): number | null {
+  const m = /\b(\d{1,3})\s+(?:[a-z][a-z-]*\s+){0,4}?(?:questions?|mcqs?|problems?|numericals?|sums)\b/i.exec(text);
+  const n = m ? Number(m[1]) : 0;
+  // "Chapter 3 questions" and "level 1 questions" aren't amounts.
+  return n && !/\b(?:chapter|level|unit|section|part|class|grade|page|pages|question|to|-)\s*$/i.test(text.slice(0, m!.index)) ? n : null;
+}
 export const MOST = { questions: 20, minutes: 180 } as const;
 
 /** Sums need working out, so they get twice as long. */

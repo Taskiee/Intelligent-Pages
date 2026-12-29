@@ -8,13 +8,13 @@ import type { QuizQuestion } from "@/lib/ai/quiz";
 import { amountOf } from "@/lib/quiz/calc";
 import { letter } from "@/lib/quiz/paper";
 import { usePictures } from "@/lib/quiz/pictures";
-import { MOST, clock as asClock, isNumber, isTyped } from "@/lib/quiz/setup";
+import { clock as asClock, isNumber, isTyped } from "@/lib/quiz/setup";
 import { cn } from "@/lib/utils";
 import { pageSpan } from "@/lib/when";
 import Calculator from "./Calculator";
 import { Explanation, QuestionExtras } from "./QuestionBody";
 import type { Clock } from "./QuizClock";
-import QuizSetup from "./QuizSetup";
+import QuizForm from "./QuizForm";
 
 export const MODES: Record<QuizMode, { name: string; hint: string }> = {
   one: { name: "One shot", hint: "See the answer right after each question." },
@@ -77,7 +77,8 @@ export function QuizLeft({ play }: { play: Play }) {
 
 /** Making a quiz from a book. `finished` also offers the last results, where there's no list of them nearby. */
 export function QuizStart({ q, onPlay, finished }: { q: Quiz; onPlay?: () => void; finished?: boolean }) {
-  const make = async (basic = false) => { if (await q.make(basic)) onPlay?.(); };
+  const [form, setForm] = useState(false);
+  const make = async (basic = false) => { setForm(false); if (await q.make(basic)) onPlay?.(); };
   if (q.busy) return <Making q={q} />;
   if (q.error)
     return (
@@ -86,6 +87,7 @@ export function QuizStart({ q, onPlay, finished }: { q: Quiz; onPlay?: () => voi
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-primary" onClick={() => make()}>Try again</button>
           <button className="btn" onClick={() => make(true)}>Use basic practice</button>
+          <button className="btn btn-quiet" onClick={() => (q.clearError(), setForm(true))}>Change the prompt or settings</button>
           <button className="btn btn-quiet" onClick={q.clearError}>Back</button>
         </div>
       </div>
@@ -107,19 +109,11 @@ export function QuizStart({ q, onPlay, finished }: { q: Quiz; onPlay?: () => voi
         </div>
       )}
       <p>Questions on what you&apos;ve just read, {pageSpan(q.range)}.</p>
-      <p className="mt-1 text-sm text-muted">Any you miss are saved as a revision card.</p>
-      <div className="mt-5"><BookSetup q={q} /></div>
-      <button className="btn btn-primary mt-5 w-full sm:w-auto" onClick={() => make()}>{saved ? "Make a new quiz" : "Make a quiz"}</button>
-      {saved && !saved.submitted && <p className="mt-2 text-sm text-muted">This replaces the quiz you have open.</p>}
+      <p className="mt-1 text-sm text-muted">Choose how many, what kind and how long, or paste a prompt of your own. Any you miss are saved as a revision card.</p>
+      <button className="btn btn-primary mt-5 w-full sm:w-auto" onClick={() => setForm(true)}>{saved ? "Make a new quiz" : "Make a quiz"}</button>
+      {form && <QuizForm q={q} onStart={() => void make()} onClose={() => setForm(false)} />}
     </>
   );
-}
-
-/** What to ask, and how, for a quiz made from a book. */
-function BookSetup({ q }: { q: Quiz }) {
-  const { setup, setSetup } = q;
-  const numerical = setup.style === "numerical";
-  return <QuizSetup setup={setup} onSetup={setSetup} mode={q.mode} onMode={q.setMode} count={{ value: setup.count, max: MOST.questions, onChange: (count) => setSetup({ ...setup, count, minutes: null }) }} style numerical={numerical} typing={numerical} />;
 }
 
 function Making({ q }: { q: Quiz }) {
@@ -278,11 +272,12 @@ export function QuizResults({ quiz, note, onClose, onGo, children }: { quiz: Sav
 
 /** What to do after a quiz made from a book. */
 export function BookQuizNext({ q, onPlay }: { q: Quiz; onPlay?: () => void }) {
+  const [form, setForm] = useState(false);
   return (
     <>
-      <div className="mt-5 max-w-xl"><BookSetup q={q} /></div>
+      {form && <QuizForm q={q} onClose={() => setForm(false)} onStart={async () => { setForm(false); if (await q.make()) onPlay?.(); }} />}
       <div className="mt-4 flex flex-wrap gap-2">
-        <button className="btn btn-primary" onClick={async () => { if (await q.make()) onPlay?.(); }}>New quiz on {pageSpan(q.range)}</button>
+        <button className="btn btn-primary" onClick={() => setForm(true)}>New quiz on {pageSpan(q.range)}</button>
         {q.quiz?.concepts && <button className="btn" disabled={q.quiz.conceptsSaved} onClick={q.saveConcepts}>{q.quiz.conceptsSaved ? "Key concepts saved" : "Save key concepts as a card"}</button>}
       </div>
     </>

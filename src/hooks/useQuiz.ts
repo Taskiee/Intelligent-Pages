@@ -37,6 +37,8 @@ export type SavedQuiz = {
   /** Its entry in the list of previous quizzes, once finished. */
   sessionId?: string;
   style?: QuizStyle;
+  /** The prompt it was made from. */
+  request?: string;
   /** Missing when it isn't timed. */
   timer?: Timer;
   /** It ended because time ran out. */
@@ -96,6 +98,7 @@ export function playQuiz(quiz: SavedQuiz, setQuiz: SetQuiz, onFinish: (done: Sav
 }
 export type Play = ReturnType<typeof playQuiz>;
 
+const NO_REQUESTS: string[] = [];
 /** One quiz per book, shared by the Quiz page and the reader's side panel. */
 export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
   const [quiz, setQuiz] = useStudyState<SavedQuiz | null>(book.id, "quiz", null);
@@ -105,6 +108,9 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
   const [busy, setBusy] = useState(false);
   /** Questions made so far, while a quiz is being made. */
   const [made, setMade] = useState<{ done: number; total: number; waiting?: boolean } | null>(null);
+  /** The reader's own prompt. It stays after Cancel or a problem, so it needn't be written again. */
+  const [request, setRequest] = useState("");
+  const [requests, setRequests] = useStudyState<string[]>("global", "quizPrompts", NO_REQUESTS);
   const job = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { add } = useCards(book.id);
@@ -118,6 +124,8 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
     job.current?.abort();
     const { signal } = (job.current = new AbortController());
     const { count, style } = setup;
+    const wish = basic ? "" : request.trim();
+    if (wish) setRequests((prev) => [wish, ...prev.filter((r) => r !== wish)].slice(0, 5));
     setBusy(true);
     setError(null);
     setMade({ done: 0, total: count });
@@ -133,7 +141,7 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
         const before = quiz?.questions.map((q) => q.prompt) ?? [];
         for (let part = 0, waits = 0, short = 0; questions.length < count && short < 2; ) {
           try {
-            const data = await askForQuiz({ bookId: book.id, currentPage: pageNumber, pages: recent.pages, style, more: part > 0, avoid: [...before, ...questions.map((q) => q.prompt)] }, signal);
+            const data = await askForQuiz({ bookId: book.id, currentPage: pageNumber, pages: recent.pages, style, ...(wish ? { request: wish } : {}), more: part > 0, avoid: [...before, ...questions.map((q) => q.prompt)] }, signal);
             if (!part++) extra = { range: data.range, provider: data.provider, concepts: data.concepts };
             const known = new Set(questions.map((q) => q.prompt.toLowerCase()));
             const fresh = (data.questions as QuizQuestion[]).filter((q) => !known.has(q.prompt.toLowerCase()));
@@ -160,7 +168,8 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
       signal.throwIfAborted();
       // The time given is for the number asked for, so a shorter quiz gets less.
       const minutes = Math.max(1, Math.round((minutesFor(setup, count, style === "numerical") * questions.length) / count));
-      setQuiz({ mode, questions, concepts: null, range: null, answers: {}, at: 0, submitted: false, style: basic ? "mixed" : style, entry: setup.entry, ...(setup.timed ? { timer: newTimer(minutes) } : {}), ...extra });
+      setQuiz({ mode, questions, concepts: null, range: null, answers: {}, at: 0, submitted: false, style: basic ? "mixed" : style, ...(wish ? { request: wish } : {}), entry: setup.entry, ...(setup.timed ? { timer: newTimer(minutes) } : {}), ...extra });
+      setRequest("");
       return true;
     } catch (err) {
       if (signal.aborted) return false;
@@ -197,7 +206,7 @@ export function useQuiz(book: Book, pageNumber: number, getDoc: GetDoc) {
   }
 
   return {
-    setup, setSetup, made, cancel,
+    setup, setSetup, made, cancel, request, setRequest, requests,
     /** Throws away the quiz that's open. */
     remove: () => (setQuiz(null), void forgetStudyState(book.id, "quiz")),
     quiz, ready, busy, error, range, mode, setMode, make, keepOld,

@@ -19,7 +19,7 @@ export function Stepper({ label, value, min, max, step, onChange, unit }: { labe
       <label className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-[15px] font-semibold tabular-nums">
         <input
           key={value} aria-label={label} inputMode="numeric" defaultValue={value} size={3} maxLength={3}
-          onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
           onBlur={(e) => { const n = parseInt(e.target.value, 10); if (Number.isInteger(n)) set(n); e.target.value = String(Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : value); }}
           className={cn("min-w-0 bg-transparent", unit ? "w-9 text-right" : "w-12 text-center")}
         />
